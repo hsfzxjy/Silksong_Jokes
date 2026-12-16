@@ -1,0 +1,52 @@
+param([string]$Python = '')
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$pyArgs = @()
+if (!$Python) {
+    if (Get-Command py -ErrorAction SilentlyContinue) { $Python = 'py'; $pyArgs = @('-3') }
+    else { $Python = 'python' }
+}
+function Invoke-Python([string[]]$Arguments) {
+    & $Python @pyArgs @Arguments
+    if ($LASTEXITCODE) { throw "Python failed ($LASTEXITCODE): $Arguments" }
+}
+function Get-Dependency($name, $url, $hash) {
+    $archive = Join-Path $cache $name
+    if (!(Test-Path -LiteralPath $archive)) {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+    }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -cne $hash) {
+        throw "Unexpected SHA-256 for $archive. Remove the bad download before retrying."
+    }
+    $target = Join-Path $cache ([IO.Path]::GetFileNameWithoutExtension($name))
+    Invoke-Python @('-m', 'zipfile', '-e', $archive, $target)
+    return $target
+}
+
+$version = (Get-Content VERSION -Raw).Trim()
+if ($version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'VERSION must be MAJOR.MINOR.PATCH.' }
+$cache = Join-Path $PSScriptRoot '.local'
+$build = Join-Path $PSScriptRoot '.build'
+$dist = Join-Path $PSScriptRoot 'dist'
+New-Item -ItemType Directory -Force -Path $cache,$build,$dist | Out-Null
+$bep = Get-Dependency 'bepinex.zip' 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.4/BepInEx_win_x64_5.4.23.4.zip' 'F881201B79DA03E513BF97CDF39607FFA7F9E0D31A519B1AEECA8EB60F8309E7'
+$unity = Get-Dependency 'unity.zip' 'https://unity.bepinex.dev/libraries/6000.0.50.zip' 'CA217058F1F905E803D297D9B93815678D1FC3FB16F48666AFE7ED52ACBB2950'
+$framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
+$csc = Join-Path $framework 'csc.exe'
+$refs = @(('/r:' + (Join-Path $bep 'BepInEx/core/BepInEx.dll')), ('/r:' + (Join-Path $framework 'netstandard.dll')))
+foreach ($module in @('UnityEngine','UnityEngine.CoreModule','UnityEngine.Physics2DModule','UnityEngine.InputLegacyModule','UnityEngine.IMGUIModule','UnityEngine.TextRenderingModule')) {
+    $refs += '/r:' + (Join-Path $unity "$module.dll")
+}
+$constants = Join-Path $build 'BuildInfo.g.cs'
+"namespace JokesMod { internal static class BuildInfo { internal const string Version = ""$version""; } }" | Set-Content -LiteralPath $constants -Encoding ascii
+$dll = Join-Path $dist 'Jokes.dll'
+$sources = @(Get-ChildItem -LiteralPath 'src' -Filter '*.cs' -File | Sort-Object Name | Select-Object -ExpandProperty FullName)
+& $csc /nologo /codepage:65001 /langversion:5 /optimize+ /nowarn:1684 /target:library "/out:$dll" @refs $constants @sources
+if ($LASTEXITCODE) { throw 'Jokes compilation failed.' }
+
+$tests = Join-Path $build 'TestSceneAsset.exe'
+& $csc /nologo /langversion:5 "/out:$tests" (Join-Path $PSScriptRoot 'src/SceneAsset.cs') (Join-Path $PSScriptRoot 'tests/TestSceneAsset.cs')
+if ($LASTEXITCODE) { throw 'Test compilation failed.' }
+& $tests
+if ($LASTEXITCODE) { throw 'Scene asset tests failed.' }
+Invoke-Python @('tools/package.py', $dll, $version, (Join-Path $dist "Silksong_Jokes-$version.zip"))

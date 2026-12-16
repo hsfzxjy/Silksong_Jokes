@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace JokesMod
+{
+    // Each feature registers a section. Key bindings share validation and capture.
+    internal sealed class JokesSettings
+    {
+        readonly ConfigFile config;
+        readonly List<KeyBinding> bindings = new List<KeyBinding>();
+        readonly List<Action> sections = new List<Action>();
+        KeyBinding capturing;
+        string error, toast;
+        float toastUntil;
+        Vector2 scroll;
+        internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
+        internal ConfigEntry<bool> FixedPosition, AimEnabled;
+        internal ConfigEntry<float> AimSpeed;
+        internal bool IsOpen { get; private set; }
+
+        sealed class KeyBinding
+        {
+            internal readonly string Label;
+            internal readonly ConfigEntry<KeyCode> Entry;
+            internal KeyBinding(string label, ConfigEntry<KeyCode> entry) { Label = label; Entry = entry; }
+        }
+
+        internal JokesSettings(ConfigFile config)
+        {
+            this.config = config;
+            var open = RegisterKey("General", "OpenSettings", "Open / close settings", KeyCode.F9);
+            var spawn = RegisterKey("Fort cannon", "SpawnOrRemove", "Place / remove cannon", KeyCode.F10);
+            var anchor = RegisterKey("Fort cannon", "ToggleFixedPosition", "Toggle fixed position", KeyCode.F11);
+            OpenKey = open.Entry;
+            SpawnKey = spawn.Entry;
+            LockKey = anchor.Entry;
+            FixedPosition = config.Bind("Fort cannon", "FixedPosition", false, "Lock the cart in place without locking the barrel.");
+            AimEnabled = config.Bind("Fort cannon", "AimEnabled", true, "Aim with the game's horizontal movement while inside the cannon.");
+            AimSpeed = config.Bind("Fort cannon", "AimSpeed", 85f, new ConfigDescription(
+                "Aiming speed in degrees per second.", new AcceptableValueRange<float>(25f, 180f)));
+            RegisterSection("General", delegate { DrawKey(open); });
+            RegisterSection("Fort cannon", delegate {
+                DrawKey(spawn);
+                DrawKey(anchor);
+                var fixedPosition = GUILayout.Toggle(FixedPosition.Value, "Fixed position (cannot be pushed)");
+                if (fixedPosition != FixedPosition.Value) SetFixed(fixedPosition);
+                var aim = GUILayout.Toggle(AimEnabled.Value, "Aim with the game's left / right movement");
+                if (aim != AimEnabled.Value) { AimEnabled.Value = aim; config.Save(); }
+                if (AimEnabled.Value)
+                {
+                    GUILayout.Label("Aim speed: " + Mathf.RoundToInt(AimSpeed.Value) + " deg/s");
+                    float speed = Mathf.Round(GUILayout.HorizontalSlider(AimSpeed.Value, 25f, 180f));
+                    if (speed != AimSpeed.Value) AimSpeed.Value = speed;
+                }
+                GUILayout.Label("Once the barrel settles, move left / right to aim. Attack still fires.");
+            });
+        }
+
+        KeyBinding RegisterKey(string group, string name, string label, KeyCode defaultKey)
+        {
+            var binding = new KeyBinding(label, config.Bind(group, name, defaultKey, label));
+            bindings.Add(binding);
+            return binding;
+        }
+
+        void RegisterSection(string title, Action draw)
+        {
+            sections.Add(delegate {
+                GUILayout.BeginVertical(GUI.skin.box);
+                GUILayout.Label(title);
+                draw();
+                GUILayout.EndVertical();
+            });
+        }
+
+        internal bool Update()
+        {
+            if (!Application.isFocused) return IsOpen;
+            if (capturing == null && Input.GetKeyDown(OpenKey.Value))
+            {
+                IsOpen = !IsOpen;
+                error = null;
+                if (!IsOpen) config.Save();
+                return true;
+            }
+            return IsOpen;
+        }
+
+        internal void SetFixed(bool value)
+        {
+            FixedPosition.Value = value;
+            config.Save();
+            toast = value ? "Jokes: cannon position locked" : "Jokes: cannon can move";
+            toastUntil = Time.unscaledTime + 2.5f;
+        }
+
+        internal void Draw()
+        {
+            if (!IsOpen)
+            {
+                if (toast != null && Time.unscaledTime < toastUntil)
+                    GUI.Box(new Rect((Screen.width - 310f) / 2f, 30f, 310f, 34f), toast);
+                return;
+            }
+            var e = Event.current;
+            if (capturing != null && e.type == EventType.KeyDown && e.keyCode != KeyCode.None)
+            {
+                KeyCode key = e.keyCode;
+                e.Use();
+                if (key == KeyCode.Escape) { capturing = null; error = null; }
+                else if (key == KeyCode.LeftShift || key == KeyCode.RightShift ||
+                         key == KeyCode.LeftControl || key == KeyCode.RightControl ||
+                         key == KeyCode.LeftAlt || key == KeyCode.RightAlt)
+                    error = "Choose a single key other than a modifier.";
+                else
+                {
+                    var existing = bindings.Find(b => b != capturing && b.Entry.Value == key);
+                    if (existing != null) error = key + " is already used by " + existing.Label + ".";
+                    else
+                    {
+                        capturing.Entry.Value = key;
+                        config.Save();
+                        capturing = null;
+                        error = null;
+                    }
+                }
+            }
+
+            float width = Mathf.Min(570f, Screen.width - 36f);
+            float height = Mathf.Min(425f, Screen.height - 36f);
+            var area = new Rect((Screen.width - width) / 2f, (Screen.height - height) / 2f, width, height);
+            int previousDepth = GUI.depth;
+            GUI.depth = -100;
+            GUILayout.BeginArea(area, GUI.skin.window);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Jokes Settings");
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Close", GUILayout.Width(85f)))
+            {
+                IsOpen = false;
+                capturing = null;
+                error = null;
+                config.Save();
+            }
+            GUILayout.EndHorizontal();
+            scroll = GUILayout.BeginScrollView(scroll);
+            foreach (var section in sections) section();
+            GUILayout.EndScrollView();
+            if (!string.IsNullOrEmpty(error)) GUILayout.Label(error);
+            GUILayout.EndArea();
+            GUI.depth = previousDepth;
+        }
+
+        void DrawKey(KeyBinding binding)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(binding.Label);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button(capturing == binding ? "Press key (Esc: cancel)" : binding.Entry.Value.ToString(), GUILayout.Width(164f)))
+            {
+                capturing = capturing == binding ? null : binding;
+                error = null;
+            }
+            GUILayout.EndHorizontal();
+        }
+    }
+}
