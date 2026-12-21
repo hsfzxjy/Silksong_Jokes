@@ -19,15 +19,17 @@ namespace JokesMod
         readonly JokesSettings settings;
         readonly Harmony harmony = new Harmony(PatchId);
         readonly System.Random random = new System.Random();
-        readonly List<GameObject> living = new List<GameObject>();
+        readonly List<Spawned> living = new List<Spawned>();
+        sealed class Spawned
+        {
+            internal readonly GameObject Actor;
+            internal readonly Entry Source;
+            internal Spawned(GameObject actor, Entry source) { Actor = actor; Source = source; }
+        }
         readonly Type reelbug, healthManager, constrainPosition;
         readonly PropertyInfo state, stateName, owner, heroInstance, gameInstance;
         readonly MethodInfo isGameplay;
-        readonly Entry[] entries = {
-            new Entry("Bay_Fort_11", "Bay Pirate Crab"),
-            new Entry("Bay_Fort_11", "Bay Pirate Cannon"),
-            new Entry("Bay_Fort_09", "Bay Pirate Hookshot")
-        };
+        readonly List<Entry> entries = new List<Entry>();
         static FishingMonsters current;
         Coroutine pending;
         bool loading;
@@ -38,6 +40,7 @@ namespace JokesMod
             internal readonly string Room, Name;
             internal SceneAsset<GameObject> Asset;
             internal GameObject Prefab;
+            internal bool Unavailable;
             internal Entry(string room, string name) { Room = room; Name = name; }
         }
 
@@ -64,9 +67,21 @@ namespace JokesMod
             var method = action.GetMethod("OnEnter", Members | BindingFlags.DeclaredOnly,
                 null, Type.EmptyTypes, null);
             if (method == null) throw new MissingMethodException(action.FullName, "OnEnter");
-            foreach (var entry in entries) entry.Asset = SceneAsset<GameObject>.FromScene(entry.Room, entry.Name);
+            var rows = FishingEnemyCatalog.Rows;
+            for (int i = 0; i < rows.GetLength(0); i++)
+            {
+                try
+                {
+                    var entry = new Entry(rows[i, 0], rows[i, 2]);
+                    entry.Asset = SceneAsset<GameObject>.FromScene(entry.Room, rows[i, 1]);
+                    entries.Add(entry);
+                }
+                catch (Exception ex) { plugin.Warn("Fishing monsters: " + rows[i, 2] + ": " + ex.GetBaseException().Message); }
+            }
             harmony.Patch(method, prefix: new HarmonyMethod(typeof(FishingMonsters).GetMethod("OnShake", Members)));
             current = this;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            plugin.Report("Fishing monsters: registered " + entries.Count + " original enemy candidates.");
         }
 
         static Type GameType(string name) { return Type.GetType(name + ", Assembly-CSharp", true); }
@@ -89,12 +104,15 @@ namespace JokesMod
             var manager = gameInstance.GetValue(null, null) as Component;
             if (manager == null || !(bool)isGameplay.Invoke(manager, null)) return;
 
-            living.RemoveAll(x => x == null || !x.activeInHierarchy || x.scene != scene);
+            Reap();
             if (living.Count >= MaxAlive || random.Next(100) >= settings.FishingMonsterChance.Value) return;
             Vector3 selected;
             if (!TryFindBank(fish.transform.position, out selected)) return;
-            int index = random.Next(entries.Length - (last < 0 ? 0 : 1));
-            if (last >= 0 && index >= last) index++;
+            int index = -1, seen = 0;
+            for (int i = 0; i < entries.Count; i++)
+                if (i != last && !entries[i].Unavailable && random.Next(++seen) == 0) index = i;
+            if (index < 0 && last >= 0 && !entries[last].Unavailable) index = last;
+            if (index < 0) return;
             var entry = entries[index];
 
             loading = true;
@@ -140,6 +158,7 @@ namespace JokesMod
                     entry.Prefab = entry.Asset.Result(handle, out error);
                     if (entry.Prefab == null)
                     {
+                        entry.Unavailable = true;
                         plugin.Warn("Fishing monsters: could not load " + entry.Name + " (" + error + ")");
                         yield break;
                     }
@@ -150,6 +169,7 @@ namespace JokesMod
                     var prefab = entry.Prefab;
                     if (prefab.GetComponent(healthManager) == null)
                     {
+                        entry.Unavailable = true;
                         plugin.Warn("Fishing monsters: invalid enemy " + entry.Name);
                         yield break;
                     }
@@ -183,7 +203,7 @@ namespace JokesMod
                         var ignore = healthManager.GetField("ignorePersistence", Members);
                         if (ignore != null && ignore.FieldType == typeof(bool)) ignore.SetValue(hp, true);
                         enemy.SetActive(true);
-                        living.Add(enemy);
+                        living.Add(new Spawned(enemy, entry));
                         last = index;
                         plugin.Report("Fishing monsters: reeled in " + entry.Name + " in " + scene.name + ".");
                     }
@@ -192,15 +212,43 @@ namespace JokesMod
                 }
                 catch (Exception ex) { plugin.Warn("Fishing monsters: " + ex.GetBaseException()); }
             }
-            finally { loading = false; pending = null; }
+            finally
+            {
+                loading = false;
+                pending = null;
+                if (!living.Exists(x => x.Source == entry))
+                {
+                    entry.Asset.Unload();
+                    entry.Prefab = null;
+                }
+            }
+        }
+
+        void OnSceneUnloaded(Scene scene) { Reap(); }
+
+        void Reap()
+        {
+            for (int i = living.Count - 1; i >= 0; i--)
+            {
+                var old = living[i];
+                if (old.Actor != null && old.Actor.activeInHierarchy) continue;
+                if (old.Actor != null) UnityEngine.Object.Destroy(old.Actor);
+                living.RemoveAt(i);
+                if (!living.Exists(x => x.Source == old.Source))
+                {
+                    old.Source.Asset.Unload();
+                    old.Source.Prefab = null;
+                }
+            }
         }
 
         internal void Dispose()
         {
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
             if (current == this) current = null;
             harmony.UnpatchSelf();
             if (pending != null) plugin.StopCoroutine(pending);
-            foreach (var enemy in living) if (enemy != null) UnityEngine.Object.Destroy(enemy);
+            foreach (var enemy in living) if (enemy.Actor != null) UnityEngine.Object.Destroy(enemy.Actor);
             foreach (var entry in entries) if (entry.Asset != null) entry.Asset.Unload();
             living.Clear();
         }
