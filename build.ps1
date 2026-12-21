@@ -33,7 +33,7 @@ $bep = Get-Dependency 'bepinex.zip' 'https://github.com/BepInEx/BepInEx/releases
 $unity = Get-Dependency 'unity.zip' 'https://unity.bepinex.dev/libraries/6000.0.50.zip' 'CA217058F1F905E803D297D9B93815678D1FC3FB16F48666AFE7ED52ACBB2950'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $csc = Join-Path $framework 'csc.exe'
-$refs = @(('/r:' + (Join-Path $bep 'BepInEx/core/BepInEx.dll')), ('/r:' + (Join-Path $framework 'netstandard.dll')))
+$refs = @(('/r:' + (Join-Path $bep 'BepInEx/core/BepInEx.dll')), ('/r:' + (Join-Path $bep 'BepInEx/core/0Harmony.dll')), ('/r:' + (Join-Path $framework 'netstandard.dll')))
 foreach ($module in @('UnityEngine','UnityEngine.CoreModule','UnityEngine.Physics2DModule','UnityEngine.InputLegacyModule','UnityEngine.IMGUIModule','UnityEngine.TextRenderingModule')) {
     $refs += '/r:' + (Join-Path $unity "$module.dll")
 }

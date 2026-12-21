@@ -13,6 +13,7 @@ namespace JokesMod
     public sealed class Plugin : BaseUnityPlugin
     {
         private FortCannon cannon;
+        private FishingMonsters fishing;
         private JokesSettings settings;
         private void Awake()
         {
@@ -20,6 +21,8 @@ namespace JokesMod
             {
                 settings = new JokesSettings(Config);
                 cannon = new FortCannon(this, settings);
+                try { fishing = new FishingMonsters(this, settings); }
+                catch (Exception e) { Logger.LogWarning("Fishing monsters unavailable: " + e.GetBaseException()); }
                 Logger.LogInfo("Jokes ready. Settings: " + settings.OpenKey.Value + ".");
             }
             catch (Exception e) { Logger.LogError(e); }
@@ -36,7 +39,7 @@ namespace JokesMod
         }
         private void OnGUI() { if (settings != null) settings.Draw(); }
         private void OnDisable() { if (cannon != null) cannon.Clear(); }
-        private void OnDestroy() { if (cannon != null) cannon.Dispose(); }
+        private void OnDestroy() { if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
         internal void Report(string s) { Logger.LogInfo(s); }
         internal void Warn(string s) { Logger.LogWarning(s); }
     }

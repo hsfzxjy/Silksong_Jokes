@@ -16,6 +16,10 @@
 
 炮车只留在当前场景，不写入存档。Mod 从你安装的游戏里加载原版炮车，不随包分发游戏素材。测试目标为 Windows Steam《丝之歌》1.1.33404（悲恸之海）。
 
+## 02 · 随机钓怪
+
+在 **F9 → Fishing monsters** 打开 **Reel in random monsters**（默认关闭）。成功收竿时，有设定的概率在附近岸上额外钓出一只随机海盗：螃蟹、炮手或钩索手。原版鱼、宝物和其他奖励照常掉落。附近没有合适落脚点，或当前场景已有三只钓出的怪时，不会再生成。
+
 ## 手动安装
 
 1. 按 [BepInEx 5 手动安装教程](https://github.com/silksong-modding/BepInExPack-Silksong#installation-manual) 装好加载器，再安装 [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/) 及该版本标明的依赖。已有兼容的 BepInEx 5 时，不要再装一份加载器。

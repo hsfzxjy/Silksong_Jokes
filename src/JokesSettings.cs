@@ -18,6 +18,8 @@ namespace JokesMod
         internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
+        internal ConfigEntry<bool> FishingMonstersEnabled;
+        internal ConfigEntry<int> FishingMonsterChance;
         internal bool IsOpen { get; private set; }
 
         sealed class KeyBinding
@@ -40,6 +42,19 @@ namespace JokesMod
             AimEnabled = config.Bind("Fort cannon", "AimEnabled", true, "Aim with the game's horizontal movement while inside the cannon.");
             AimSpeed = config.Bind("Fort cannon", "AimSpeed", 85f, new ConfigDescription(
                 "Aiming speed in degrees per second.", new AcceptableValueRange<float>(25f, 180f)));
+            FishingMonstersEnabled = config.Bind("Fishing monsters", "Enabled", false,
+                "Spawn a random enemy on the bank after a successful catch. Normal rewards still drop.");
+            FishingMonsterChance = config.Bind("Fishing monsters", "Chance", 100, new ConfigDescription(
+                "Spawn chance per successful catch, in percent.", new AcceptableValueRange<int>(0, 100)));
+            RegisterSection("Fishing monsters", delegate {
+                bool enabled = GUILayout.Toggle(FishingMonstersEnabled.Value, "Reel in random monsters");
+                if (enabled != FishingMonstersEnabled.Value) FishingMonstersEnabled.Value = enabled;
+                if (!enabled) return;
+                GUILayout.Label("Chance per successful catch: " + FishingMonsterChance.Value + "%");
+                int chance = Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingMonsterChance.Value, 0, 100));
+                if (chance != FishingMonsterChance.Value) FishingMonsterChance.Value = chance;
+                GUILayout.Label("The normal catch still drops. Up to three bonus monsters at a time.");
+            });
             RegisterSection("General", delegate { DrawKey(open); });
             RegisterSection("Fort cannon", delegate {
                 DrawKey(spawn);
