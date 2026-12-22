@@ -59,4 +59,9 @@ $bossTests = Join-Path $build 'TestBossCatalog.exe'
 if ($LASTEXITCODE) { throw 'Boss catalog test compilation failed.' }
 & $bossTests
 if ($LASTEXITCODE) { throw 'Boss catalog tests failed.' }
+$regionTests = Join-Path $build 'TestFishingRegions.exe'
+& $csc /nologo /langversion:5 /codepage:65001 "/out:$regionTests" (Join-Path $PSScriptRoot 'src/FishingRegionCatalog.cs') (Join-Path $PSScriptRoot 'src/FishingRegionData.cs') (Join-Path $PSScriptRoot 'src/FishingBossCatalog.cs') (Join-Path $PSScriptRoot 'src/FishingEnemyCatalog.cs') (Join-Path $PSScriptRoot 'tests/TestFishingRegions.cs')
+if ($LASTEXITCODE) { throw 'Fishing region test compilation failed.' }
+& $regionTests
+if ($LASTEXITCODE) { throw 'Fishing region tests failed.' }
 Invoke-Python @('tools/package.py', $dll, $version, (Join-Path $dist "Silksong_Jokes-$version.zip"))

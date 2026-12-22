@@ -20,7 +20,7 @@ namespace JokesMod
         internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
-        internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled;
+        internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled, FishingRegionOnly;
         internal ConfigEntry<int> FishingMonsterChance, MaxBiteWait, FishingBossPercent, FishingMaxPerCatch;
         internal bool IsOpen { get; private set; }
         internal int BossVerified;
@@ -60,12 +60,15 @@ namespace JokesMod
             FishingMonstersEnabled = config.Bind("Fishing monsters", "Enabled", false,
                 "Replace a successful catch with a random native enemy.");
             FishingBossesEnabled = config.Bind("Fishing monsters", "IncludeBosses", true, "Allow curated boss encounters.");
+            FishingRegionOnly = config.Bind("Fishing monsters", "CurrentRegionOnly", false, "Catch only enemies native to the current map region.");
             FishingMonsterChance = config.Bind("Fishing monsters", "Chance", 100, new ConfigDescription(
                 "Spawn chance per successful catch, in percent.", new AcceptableValueRange<int>(0, 100)));
             RegisterSection("Fishing monsters", delegate {
                 bool enabled = GUILayout.Toggle(FishingMonstersEnabled.Value, "Reel in random monsters");
                 if (enabled != FishingMonstersEnabled.Value) FishingMonstersEnabled.Value = enabled;
                 if (!enabled) return;
+                bool regional=GUILayout.Toggle(FishingRegionOnly.Value,"Current region only");
+                if(regional!=FishingRegionOnly.Value)FishingRegionOnly.Value=regional;
                 GUILayout.Label("Chance per successful catch: " + FishingMonsterChance.Value + "%");
                 int chance = Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingMonsterChance.Value, 0, 100));
                 if (chance != FishingMonsterChance.Value) FishingMonsterChance.Value = chance;

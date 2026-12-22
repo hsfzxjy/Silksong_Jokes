@@ -22,7 +22,7 @@ namespace JokesMod
         readonly List<Spawned> living = new List<Spawned>();
         readonly Type reelbug, healthManager, constrainPosition, waterType;
         readonly PropertyInfo stateName, owner, heroInstance, gameInstance;
-        readonly MethodInfo getState, isGameplay, nativeSwitch, collectibleFish;
+        readonly MethodInfo getState, isGameplay, nativeSwitch, collectibleFish, getCurrentMapZone;
         readonly PropertyInfo fsmVariables;
         static FishingMonsters current;
         readonly List<Entry> readyPool=new List<Entry>();
@@ -33,6 +33,7 @@ namespace JokesMod
         int last = -1;
         float prepareAfter,nextReap;
         bool assetsReady;
+        int activeRegion;
 
         sealed class Entry
         {
@@ -78,6 +79,7 @@ namespace JokesMod
             var game = GameType("GameManager");
             gameInstance = game.GetProperty("SilentInstance", Members);
             isGameplay = game.GetMethod("IsGameplayScene", Members);
+            getCurrentMapZone = game.GetMethod("GetCurrentMapZoneEnum", Members, null, Type.EmptyTypes, null);
             var fsm = Type.GetType("HutongGames.PlayMaker.Fsm, PlayMaker", true);
             var state = Type.GetType("HutongGames.PlayMaker.FsmState, PlayMaker", true);
             stateName = state.GetProperty("Name", Members);
@@ -161,7 +163,15 @@ namespace JokesMod
         }
         bool Eligible(Entry e)
         {
-            return !e.Unavailable && (!e.Boss || FishingBossCatalog.IsVerified(e.Name));
+            return !e.Unavailable && (!e.Boss || FishingBossCatalog.IsVerified(e.Name)) &&
+                FishingRegionCatalog.Allows(e.Name,settings.FishingRegionOnly.Value,activeRegion);
+        }
+        void RefreshRegion()
+        {
+            if(!settings.FishingRegionOnly.Value){activeRegion=0;return;}
+            var manager=gameInstance.GetValue(null,null) as Component;
+            activeRegion=manager!=null&&getCurrentMapZone!=null&&(bool)isGameplay.Invoke(manager,null)
+                ? Convert.ToInt32(getCurrentMapZone.Invoke(manager,null)):0;
         }
         void RefreshBossCounts()
         {
@@ -258,21 +268,24 @@ namespace JokesMod
             }
             if (!settings.FishingMonstersEnabled.Value || (!assetsReady&&!InGame())) return;
             if(preparation!=null || transport!=null || Time.unscaledTime<prepareAfter)return;
+            RefreshRegion();
+            // Even an empty regional pool is checked only a few times a second.
+            prepareAfter=Time.unscaledTime+0.25f;
             // Maintain small independently prepared pools, so a 0% / 100%
             // ratio and changes made in settings take effect on the next draw.
             for(int i=readyPool.Count-1;i>=0;i--)
             {
                 var e=readyPool[i];
-                if(e.Boss&&(!settings.FishingBossesEnabled.Value||!Eligible(e)))
+                if(!Eligible(e)||(e.Boss&&!settings.FishingBossesEnabled.Value))
                 {readyPool.RemoveAt(i);Release(e);}
             }
-            if(fallback!=null && fallback.Prefab==null && !fallback.Unavailable)
+            if(fallback!=null && fallback.Prefab==null && Eligible(fallback))
             { preparation=plugin.StartCoroutine(PrepareFallback());return; }
             Reap();
             if(LivingActorCount()>=MaxAlive)return;
             int maximum=settings.FishingMaxPerCatch.Value;
             int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
-            int normalTarget=share==100?1:Math.Min(6,maximum+1);
+            int normalTarget=share==100?0:Math.Min(Math.Min(6,maximum+1),entries.FindAll(x=>!x.Boss&&Eligible(x)).Count);
             int bossTarget=share>0?Math.Min(Math.Max(6,maximum+2),entries.FindAll(x=>x.Boss&&Eligible(x)&&x.ActorCount<=maximum).Count):0;
             int bossReady=readyPool.FindAll(x=>x.Boss&&x.ActorCount<=maximum).Count;
             int normalReady=readyPool.FindAll(x=>!x.Boss).Count;
@@ -341,7 +354,9 @@ namespace JokesMod
                     if(e.PartnerPrefab==null || e.PartnerPrefab.GetComponentsInChildren(healthManager,true).Length==0)
                     {e.Unavailable=true;Release(e);yield break;}
                 }
-                if(!readyPool.Contains(e))readyPool.Add(e);
+                RefreshRegion();
+                if(Eligible(e)){if(!readyPool.Contains(e))readyPool.Add(e);}
+                else Release(e);
             }
             finally { preparation=null; prepareAfter=Time.unscaledTime+0.5f; }
         }
@@ -362,8 +377,8 @@ namespace JokesMod
             {
                 // A newly enabled pool may still be loading; don't silently
                 // draw a boss when the user set its share to zero.
-                pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&!x.Boss);
-                if(pool.Count==0)return fallback!=null&&fallback.Prefab!=null?fallback:null;
+                pool=readyPool.FindAll(x=>x.Prefab!=null&&Eligible(x)&&!x.Boss);
+                if(pool.Count==0)return fallback!=null&&fallback.Prefab!=null&&Eligible(fallback)?fallback:null;
             }
             var distinct=pool.FindAll(x=>!group.Exists(y=>y.Source==x));
             if(distinct.Count>0)pool=distinct;
@@ -379,6 +394,7 @@ namespace JokesMod
         {
             Reap();
             if(transport!=null||LivingActorCount()>=MaxAlive||random.Next(100)>=settings.FishingMonsterChance.Value)return;
+            RefreshRegion();
             int count=FishingDrawPolicy.DrawCount(random,settings.FishingMaxPerCatch.Value,MaxAlive-LivingActorCount());
             var group=new List<Transport>();
             int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
@@ -430,14 +446,14 @@ namespace JokesMod
                 try{visual=e.DancerGroup?FishingFlightVisual.CreateNativePair(prefab,fish.transform.position+GroupOffset(index),e.Name=="Great Conchfly"?"Driller A":"Dancer A",e.Name=="Great Conchfly"?"Driller B":"Dancer B"):e.Boss?FishingFlightVisual.CreateBoss(prefab,fish.transform.position+GroupOffset(index)):FishingFlightVisual.Create(prefab,fish.transform.position+GroupOffset(index));}
                 catch
                 {
-                    if(e.Boss||e==fallback||fallback==null||fallback.Prefab==null)throw;
+                    if(e.Boss||e==fallback||fallback==null||fallback.Prefab==null||!Eligible(fallback))throw;
                     e.Unavailable=true;readyPool.Remove(e);Release(e);e=fallback;
                     visual=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(index));
                 }
                 var member=new Transport{Source=e,IsPartner=partner,Visual=visual,Scene=SceneManager.GetActiveScene(),Index=index,Group=group};
                 Vector3 point;
                 bool found=TryFindBank(fish.transform.position,visual,out point,group,member);
-                if(!found&&!e.Boss&&fallback!=null&&fallback.Prefab!=null&&e!=fallback)
+                if(!found&&!e.Boss&&fallback!=null&&fallback.Prefab!=null&&e!=fallback&&Eligible(fallback))
                 {
                     var compact=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(index));
                     visual.Dispose();visual=compact;member.Source=fallback;member.Visual=visual;
@@ -719,7 +735,7 @@ namespace JokesMod
                 (transport!=null&&transport.Group.Exists(x=>x.Source==e)))return;
             if(e.Asset!=null)e.Asset.Unload();e.Prefab=null;e.PartnerPrefab=null;
         }
-        void OnSceneChanged(Scene old,Scene next){decidedFish=null;CancelTransport();Reap();}
+        void OnSceneChanged(Scene old,Scene next){activeRegion=0;decidedFish=null;last=-1;CancelTransport();Reap();}
         int LivingActorCount()
         {
             int count=0;

@@ -26,6 +26,28 @@ All 46 retained encounters passed the isolated catch, native attack, hit and def
 
 All other entries in the source's verified set passed the isolated matrix. The settings count denotes installed, verified adapters; missing dependency or asset load failure may reduce runtime availability. A raw prefab is not automatically safe to fight outside its source room.
 
+## Regional fishing
+
+The optional `CurrentRegionOnly` setting defaults to false. When enabled the
+native `GameManager.GetCurrentMapZoneEnum()` selects the region. The membership
+index covers the complete roster (188 ordinary actors and 46 bosses) using map
+zones extracted from all 662 scene bundles (615 gameplay-zone scenes), and
+original HealthManager actor names across each scene. Additive encounter
+scenes use their parent gameplay scene's zone. No map-zone labels or room-name
+prefix approximations determine runtime membership.
+
+The predicate is enforced during preparation, selection, and compact-enemy
+fallback. Region changes invalidate stale prepared candidates. An empty
+regional/category pool does not silently substitute a foreign enemy or a
+different category. Before a conversion the ordinary catch may proceed;
+an already converted catch still follows the existing visual-only and safe
+landing flow. This preserves the configured Boss ratio and actor limit.
+
+To regenerate the index, run `tools/generate_fishing_regions.py --scene-dir
+<installed scene bundles directory> --architect-objects <pinned Architect
+VanillaObjects.cs>` using UnityPy. Generated metadata consists solely of
+actor identities and numeric region memberships, not packaged game assets.
+
 ## Evidence
 
 The local matrix test instantiates the chosen native catch FSM, observes the render-only flight, waits for an actual actor at landing, observes the original FSM states, and invokes native HealthManager damage (direct damage for initial matrices; native HitInstance for the later multi-phase checks) in an isolated game instance. This is not keyboard-driven fishing or a full manual boss fight. Bosses designed as nonlethal sparring matches must finish their original defeat behavior, rather than being forced to die.
