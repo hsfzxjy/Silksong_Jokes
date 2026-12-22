@@ -24,7 +24,8 @@
 
 在 **F9 → Fishing monsters** 打开 **Reel in random monsters**（默认关闭）。触发时，原版鱼被替换为随机敌人；出水、拉线和飞行时仅显示敌人的原贴图，着地后才激活原版 AI 和碰撞。只替换普通鱼，避免消耗一次性宝物或任务物品。触发钓怪后不再回退成鱼；没有合适落脚点时扩大搜索范围、改抽小型敌人，必要时保持纯视觉状态直至有安全地面。
 
-普通怪候选池有 186 种；可另行关闭 **Include selected bosses**，开启后可调整 Boss 比例（0–100%），每次钓怪可随机产生 1–10 只敌人，数量上限可设置。为避免场景过载，最多同时存在 30 只钓出的敌人。
+普通种候选池包含 188 种（含原本误列为 Boss 的两种精英怪）。通过 **Include Boss encounters** 开启真实 Boss，并可调比例。完整目标为 49 种；F9 会显示已验证数量，未验证的适配器默认不参与随机，仅可在测试档案中通过实验选项启用。每次钓获的怪物数量上限为 1–10，双 Boss 组合占两个名额。
+Boss 场景适配使用 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 的原版 FSM 适配器，并补充本项目的场地和水面适配。请先安装其依赖；适配进度见 [Boss 支持状态](docs/fishing-boss-support.md)。
 
 ## 手动安装
 

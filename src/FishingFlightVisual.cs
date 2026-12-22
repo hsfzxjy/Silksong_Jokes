@@ -11,11 +11,37 @@ namespace JokesMod
         const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         internal readonly GameObject Object;
         readonly Mesh mesh;
-        internal float Width { get { return mesh.bounds.size.x * Mathf.Abs(Object.transform.localScale.x); } }
-        internal float Bottom { get { return Mathf.Min(mesh.bounds.min.y*Object.transform.localScale.y,mesh.bounds.max.y*Object.transform.localScale.y); } }
-        internal float Height { get { return mesh.bounds.size.y * Mathf.Abs(Object.transform.localScale.y); } }
+        readonly FishingFlightVisual[] parts;
+        readonly float pairWidth,pairHeight,pairBottom;
+        internal float Width { get { return parts!=null?pairWidth:mesh.bounds.size.x * Mathf.Abs(Object.transform.localScale.x); } }
+        internal float Bottom { get { return parts!=null?pairBottom:Mathf.Min(mesh.bounds.min.y*Object.transform.localScale.y,mesh.bounds.max.y*Object.transform.localScale.y); } }
+        internal float Height { get { return parts!=null?pairHeight:mesh.bounds.size.y * Mathf.Abs(Object.transform.localScale.y); } }
 
         FishingFlightVisual(GameObject obj, Mesh mesh) { Object = obj; this.mesh = mesh; }
+        FishingFlightVisual(GameObject root,FishingFlightVisual a,FishingFlightVisual b)
+        {
+            Object=root;parts=new[]{a,b};
+            pairWidth=a.Width+b.Width+.5f;pairBottom=Mathf.Min(a.Bottom,b.Bottom);
+            pairHeight=Mathf.Max(a.Bottom+a.Height,b.Bottom+b.Height)-pairBottom;
+        }
+        internal static FishingFlightVisual CreateNativePair(GameObject prefab,Vector3 position,string firstName,string secondName)
+        {
+            FishingFlightVisual a=null,b=null;GameObject root=null;
+            try
+            {
+                var first=prefab.transform.Find(firstName);var second=prefab.transform.Find(secondName);
+                if(first==null||second==null)throw new InvalidOperationException("Native boss pair is incomplete");
+                a=CreateBoss(first.gameObject,position);b=CreateBoss(second.gameObject,position);
+                root=new GameObject("Jokes fishing (visual only)");root.transform.position=position;
+                a.Object.name="Boss visual A";b.Object.name="Boss visual B";
+                a.Object.transform.SetParent(root.transform,true);b.Object.transform.SetParent(root.transform,true);
+                a.Object.transform.localPosition=new Vector3(-(b.Width+.5f)/2f,0,0);
+                b.Object.transform.localPosition=new Vector3((a.Width+.5f)/2f,0,0);
+                return new FishingFlightVisual(root,a,b);
+            }
+            catch {if(a!=null)a.Dispose();if(b!=null)b.Dispose();if(root!=null)UnityEngine.Object.Destroy(root);throw;}
+        }
+
         static T Field<T>(object instance, string name)
         {
             var f = instance.GetType().GetField(name, Flags);
@@ -24,6 +50,10 @@ namespace JokesMod
         }
 
         internal static FishingFlightVisual Create(GameObject prefab, Vector3 position)
+        { return CreateCore(prefab,position,false); }
+        internal static FishingFlightVisual CreateBoss(GameObject prefab, Vector3 position)
+        { return CreateCore(prefab,position,true); }
+        static FishingFlightVisual CreateCore(GameObject prefab, Vector3 position, bool allowDormant)
         {
             var type = Type.GetType("tk2dBaseSprite, TeamCherry.TK2D", true);
             var property = type.GetProperty("CurrentSprite", Flags);
@@ -31,7 +61,7 @@ namespace JokesMod
             {
                 if (sprite == null || (sprite.gameObject != prefab && !sprite.gameObject.activeSelf)) continue;
                 var original = sprite.GetComponent<MeshRenderer>();
-                if (original == null || original.sharedMaterial == null || !original.enabled) continue;
+                if (original == null || original.sharedMaterial == null ) continue;
                 var definition = property.GetValue(sprite, null);
                 if (definition == null) continue;
                 var positions = Field<Vector3[]>(definition, "positions");
@@ -74,6 +104,7 @@ namespace JokesMod
         }
         public void Dispose()
         {
+            if(parts!=null)foreach(var part in parts)part.Dispose();
             if (Object != null) UnityEngine.Object.Destroy(Object);
             if (mesh != null) UnityEngine.Object.Destroy(mesh);
         }

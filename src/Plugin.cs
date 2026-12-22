@@ -10,6 +10,7 @@ namespace JokesMod
 {
     [BepInPlugin("local.hsfzxjy.silksong.jokes", "Jokes", BuildInfo.Version)]
     [BepInDependency("org.silksong-modding.assethelper", "1.3.2")]
+    [BepInDependency("com.cometcake575.architect", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
     {
         private FortCannon cannon;

@@ -31,23 +31,30 @@ namespace JokesMod
         Transport transport;
         Coroutine preparation, flight;
         int last = -1;
-        float prepareAfter;
+        float prepareAfter,nextReap;
+        bool assetsReady;
 
         sealed class Entry
         {
             internal string Room, Name;
             internal bool Boss, Unavailable;
             internal SceneAsset<GameObject> Asset;
+            internal ArchitectBoss BossAdapter, PartnerAdapter;
+            internal GameObject PartnerPrefab;
+            internal bool DancerGroup {get{return Name=="Cogwork Dancers"||Name=="Clover Dancers"||Name=="Great Conchfly";}}
+            internal int ActorCount { get {return PartnerAdapter==null&&!DancerGroup?1:2;} }
             internal GameObject Prefab;
         }
         sealed class Spawned
         {
             internal GameObject Actor;
             internal Entry Source;
+            internal float DeadSince=-1f;
         }
         sealed class Transport
         {
             internal Entry Source;
+            internal bool IsPartner;
             internal GameObject Fish;
             internal FishingFlightVisual Visual;
             internal Scene Scene;
@@ -82,10 +89,18 @@ namespace JokesMod
             if (stateName == null || owner == null || getState == null || nativeSwitch == null)
                 throw new MissingMemberException("Unsupported Reelbug transition API.");
             Register(FishingEnemyCatalog.Rows, false);
-            Register(FishingEnemyCatalog.BossRows, true);
+            try{RegisterBosses();}
+            catch(Exception ex){plugin.Warn("Fishing boss adapter discovery incomplete: "+ex.GetBaseException().Message);RefreshBossCounts();}
             fallback=entries.Find(x=>x.Name=="Bell Goomba");
             harmony.Patch(nativeSwitch, prefix: new HarmonyMethod(typeof(FishingMonsters).GetMethod("OnSwitch", Members)));
             current = this;
+            try
+            {
+                var api=Type.GetType("Silksong.AssetHelper.Plugin.AssetRequestAPI, AssetHelper",false);
+                var callback=api==null?null:api.GetMethod("InvokeAfterBundleCreation",Members,null,new[]{typeof(Action)},null);
+                if(callback!=null)callback.Invoke(null,new object[]{(Action)(()=>assetsReady=true)});
+            }
+            catch(Exception ex){plugin.Warn("Fishing prewarm callback unavailable: "+ex.GetBaseException().Message);}
             SceneManager.activeSceneChanged += OnSceneChanged;
             plugin.Report("Fishing monsters: registered " + entries.Count + " native actors.");
         }
@@ -101,6 +116,60 @@ namespace JokesMod
                 }
                 catch (Exception ex) { plugin.Warn("Fishing monsters: "+rows[i,2]+": "+ex.GetBaseException().Message); }
             }
+        }
+        void RegisterBosses()
+        {
+            for (int i=0;i<FishingBossCatalog.Rows.GetLength(0);i++)
+            {
+                var name=FishingBossCatalog.Rows[i,0];
+                var id=FishingBossCatalog.Rows[i,1];
+                if(FishingBossCatalog.IsKnownBroken(name)){plugin.Report("Fishing boss awaiting repair: "+name);continue;}
+                var adapter=ArchitectBoss.Find(id);
+                bool pair=false;
+                for(int j=0;j<FishingBossCatalog.Pairs.GetLength(0);j++)
+                {
+                    if(FishingBossCatalog.Pairs[j,0]!=name)continue;
+                    pair=true;
+                    var first=ArchitectBoss.Find(FishingBossCatalog.Pairs[j,1]);
+                    var second=ArchitectBoss.Find(FishingBossCatalog.Pairs[j,2]);
+                    if(first!=null&&second!=null)entries.Add(new Entry{Name=name,Boss=true,BossAdapter=first,PartnerAdapter=second});
+                    else plugin.Report("Fishing boss pair pending: "+name);
+                    break;
+                }
+                if(pair)continue;
+                if(adapter==null)
+                {
+                    for(int j=0;j<FishingBossCatalog.Experimental.GetLength(0);j++)
+                    {
+                        if(FishingBossCatalog.Experimental[j,0]!=name)continue;
+                        adapter=ArchitectBoss.FindNative(FishingBossCatalog.Experimental[j,3],FishingBossCatalog.Experimental[j,4]);
+                        if(adapter!=null)
+                        {
+                            try { entries.Add(new Entry { Name=name, Boss=true, BossAdapter=adapter,
+                                Room=FishingBossCatalog.Experimental[j,1],
+                                Asset=SceneAsset<GameObject>.FromScene(FishingBossCatalog.Experimental[j,1],FishingBossCatalog.Experimental[j,2]) }); }
+                            catch(Exception ex) { plugin.Warn("Fishing boss unavailable: "+name+" "+ex.GetBaseException().Message); }
+                        }
+                        break;
+                    }
+                    if(adapter==null)plugin.Report("Fishing boss pending: "+name);
+                    continue;
+                }
+                entries.Add(new Entry {Name=name, Boss=true, BossAdapter=adapter});
+            }
+            settings.BossAvailable=entries.FindAll(e=>e.Boss&&!FishingBossCatalog.IsKnownBroken(e.Name)).Count;
+            settings.BossVerified=entries.FindAll(e=>e.Boss&&FishingBossCatalog.IsVerified(e.Name)).Count;
+            plugin.Report("Fishing bosses: "+settings.BossAvailable+" registered of "+FishingBossCatalog.Rows.GetLength(0)+" planned.");
+        }
+        bool Eligible(Entry e)
+        {
+            return !e.Unavailable && (!e.Boss || (!FishingBossCatalog.IsKnownBroken(e.Name) &&
+                (FishingBossCatalog.IsVerified(e.Name)||settings.FishingBossExperimental.Value)));
+        }
+        void RefreshBossCounts()
+        {
+            settings.BossAvailable=entries.FindAll(x=>x.Boss&&!x.Unavailable&&!FishingBossCatalog.IsKnownBroken(x.Name)).Count;
+            settings.BossVerified=entries.FindAll(x=>x.Boss&&!x.Unavailable&&FishingBossCatalog.IsVerified(x.Name)).Count;
         }
         static Type GameType(string name) { return Type.GetType(name + ", Assembly-CSharp", true); }
         bool InGame()
@@ -186,28 +255,37 @@ namespace JokesMod
                 else foreach(var member in transport.Group)
                     member.Visual.Object.transform.position=transport.Fish.transform.position+GroupOffset(member.Index);
             }
-            if (!settings.FishingMonstersEnabled.Value || !InGame()) return;
+            if(Time.unscaledTime>=nextReap)
+            {
+                nextReap=Time.unscaledTime+0.5f;
+                Reap();
+            }
+            if (!settings.FishingMonstersEnabled.Value || (!assetsReady&&!InGame())) return;
             if(preparation!=null || transport!=null || Time.unscaledTime<prepareAfter)return;
             // Maintain small independently prepared pools, so a 0% / 100%
             // ratio and changes made in settings take effect on the next draw.
             for(int i=readyPool.Count-1;i>=0;i--)
             {
                 var e=readyPool[i];
-                if(e.Boss&&!settings.FishingBossesEnabled.Value)
+                if(e.Boss&&(!settings.FishingBossesEnabled.Value||!Eligible(e)))
                 {readyPool.RemoveAt(i);Release(e);}
             }
             if(fallback!=null && fallback.Prefab==null && !fallback.Unavailable)
             { preparation=plugin.StartCoroutine(PrepareFallback());return; }
             Reap();
-            if(living.Count>=MaxAlive)return;
-            int normalTarget=Math.Min(6,settings.FishingMaxPerCatch.Value+1);
-            int bossTarget=settings.FishingBossesEnabled.Value?Math.Min(2,entries.FindAll(x=>x.Boss&&!x.Unavailable).Count):0;
-            bool wantBoss=readyPool.FindAll(x=>x.Boss).Count<bossTarget;
-            if(!wantBoss && readyPool.FindAll(x=>!x.Boss).Count>=normalTarget)return;
+            if(LivingActorCount()>=MaxAlive)return;
+            int maximum=settings.FishingMaxPerCatch.Value;
+            int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
+            int normalTarget=share==100?1:Math.Min(6,maximum+1);
+            int bossTarget=share>0?Math.Min(Math.Max(6,maximum+2),entries.FindAll(x=>x.Boss&&Eligible(x)&&x.ActorCount<=maximum).Count):0;
+            int bossReady=readyPool.FindAll(x=>x.Boss&&x.ActorCount<=maximum).Count;
+            int normalReady=readyPool.FindAll(x=>!x.Boss).Count;
+            bool wantBoss=bossReady<bossTarget&&(normalReady>=normalTarget||bossReady==0||bossReady*normalTarget<=normalReady*bossTarget);
+            if(!wantBoss && normalReady>=normalTarget)return;
             Entry candidate=null;int seen=0;
             foreach(var e in entries)
             {
-                if(e.Unavailable||e.Boss!=wantBoss||readyPool.Contains(e))continue;
+                if(!Eligible(e)||e.Boss!=wantBoss||e.ActorCount>maximum||readyPool.Contains(e))continue;
                 if(random.Next(++seen)==0)candidate=e;
             }
             if(candidate!=null)preparation=plugin.StartCoroutine(Prepare(candidate));
@@ -235,17 +313,37 @@ namespace JokesMod
             try
             {
                 IEnumerator handle;
-                try { handle=e.Asset.Load(); }
+                try { handle=e.BossAdapter!=null&&e.BossAdapter.IsRegistryBacked?e.BossAdapter.Load():e.Asset.Load(); }
                 catch(Exception ex) { e.Unavailable=true; plugin.Warn(ex.GetBaseException().Message); yield break; }
                 yield return handle;
                 Exception error;
-                e.Prefab=e.Asset.Result(handle,out error);
-                if(e.Prefab==null || e.Prefab.GetComponent(healthManager)==null)
+                error=null;
+                e.Prefab=e.BossAdapter!=null&&e.BossAdapter.IsRegistryBacked?e.BossAdapter.Prefab:e.Asset.Result(handle,out error);
+                if(e.Prefab==null || e.Prefab.GetComponentsInChildren(healthManager,true).Length==0)
                 {
                     e.Unavailable=true;
+                    if(e.Boss)RefreshBossCounts();
                     plugin.Warn("Fishing monsters: unavailable "+e.Name+" "+error);
                     Release(e);
                     yield break;
+                }
+                if(e.BossAdapter!=null)
+                {
+                    yield return e.BossAdapter.LoadResources();
+                    if(!e.BossAdapter.ResourcesReady)
+                    {
+                        e.Unavailable=true;
+                        RefreshBossCounts();
+                        plugin.Warn("Fishing boss missing required support assets: "+e.Name);
+                        Release(e);yield break;
+                    }
+                }
+                if(e.PartnerAdapter!=null)
+                {
+                    yield return e.PartnerAdapter.Load();
+                    e.PartnerPrefab=e.PartnerAdapter.Prefab;
+                    if(e.PartnerPrefab==null || e.PartnerPrefab.GetComponentsInChildren(healthManager,true).Length==0)
+                    {e.Unavailable=true;Release(e);yield break;}
                 }
                 if(!readyPool.Contains(e))readyPool.Add(e);
             }
@@ -259,62 +357,58 @@ namespace JokesMod
             return new Vector3((i%2==0?1f:-1f)*ring*0.9f,ring*0.65f,-i*0.01f);
         }
 
-        Entry DrawReady(List<Transport> group)
+        Entry DrawReady(List<Transport> group,int remaining,bool boss)
         {
-            int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
-            bool boss=FishingDrawPolicy.DrawBoss(random,share);
-            var pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&x.Boss==boss);
-            if(pool.Count==0)pool=entries.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&x.Boss==boss);
+            var pool=readyPool.FindAll(x=>x.Prefab!=null&&Eligible(x)&&x.Boss==boss&&x.ActorCount<=remaining&&(x.PartnerAdapter==null||x.PartnerPrefab!=null));
+            if(pool.Count==0)pool=entries.FindAll(x=>x.Prefab!=null&&Eligible(x)&&x.Boss==boss&&x.ActorCount<=remaining&&(x.PartnerAdapter==null||x.PartnerPrefab!=null));
+            if(pool.Count==0 && boss) return null;
             if(pool.Count==0)
             {
                 // A newly enabled pool may still be loading; don't silently
                 // draw a boss when the user set its share to zero.
-                pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&(!x.Boss||share>0));
+                pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&!x.Boss);
                 if(pool.Count==0)return fallback!=null&&fallback.Prefab!=null?fallback:null;
             }
             var distinct=pool.FindAll(x=>!group.Exists(y=>y.Source==x));
             if(distinct.Count>0)pool=distinct;
+            if(last>=0&&pool.Count>1)
+            {
+                var variety=pool.FindAll(x=>entries.IndexOf(x)!=last);
+                if(variety.Count>0)pool=variety;
+            }
             return pool[random.Next(pool.Count)];
         }
 
         void BeginTransport(GameObject fish)
         {
             Reap();
-            if(transport!=null||living.Count>=MaxAlive||random.Next(100)>=settings.FishingMonsterChance.Value)return;
-            int count=FishingDrawPolicy.DrawCount(random,settings.FishingMaxPerCatch.Value,MaxAlive-living.Count);
+            if(transport!=null||LivingActorCount()>=MaxAlive||random.Next(100)>=settings.FishingMonsterChance.Value)return;
+            int count=FishingDrawPolicy.DrawCount(random,settings.FishingMaxPerCatch.Value,MaxAlive-LivingActorCount());
             var group=new List<Transport>();
+            int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
+            var slots=FishingDrawPolicy.PlanSlots(random,count,share);
             for(int i=0;i<count;i++)
             {
-                var e=DrawReady(group);
-                if(e==null)break;
-                FishingFlightVisual visual=null;
+                var e=DrawReady(group,FishingDrawPolicy.RunLength(slots,i),slots[i]);
+                if(e==null)continue;
+                int groupStart=group.Count;
                 try
                 {
-                    try{visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position+GroupOffset(i));}
-                    catch(Exception ex)
+                    for(int part=0;part<(e.DancerGroup?1:e.ActorCount);part++)
                     {
-                        if(e==fallback||fallback==null||fallback.Prefab==null)throw;
-                        e.Unavailable=true;readyPool.Remove(e);Release(e);
-                        plugin.Warn("Fishing monsters: missing sprite; using compact enemy: "+ex.GetBaseException().Message);
-                        e=fallback;visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position+GroupOffset(i));
+                        int index=i+part;
+                        var member=PrepareMember(e,part==1,fish,index,group);
+                        group.Add(member);
                     }
-                    var member=new Transport{Source=e,Visual=visual,Scene=SceneManager.GetActiveScene(),Index=i,Group=group};
-                    Vector3 point;
-                    bool found=TryFindBank(fish.transform.position,visual,out point,group,member);
-                    if(!found&&fallback!=null&&fallback.Prefab!=null&&e!=fallback)
-                    {
-                        var compact=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(i));
-                        visual.Dispose();visual=compact;e=fallback;
-                        member.Source=e;member.Visual=visual;
-                        found=TryFindBank(fish.transform.position,visual,out point,group,member);
-                    }
-                    member.Target=point;member.HasTarget=found;
-                    group.Add(member);
+                    i+=e.ActorCount-1;
                 }
                 catch(Exception ex)
                 {
-                    if(visual!=null)visual.Dispose();
-                    plugin.Warn("Fishing monsters: cannot prepare member "+i+": "+ex.GetBaseException().Message);
+                    while(group.Count>groupStart)
+                    {
+                        var removed=group[group.Count-1];removed.Visual.Dispose();group.RemoveAt(group.Count-1);
+                    }
+                    plugin.Warn("Fishing monsters: cannot prepare encounter "+e.Name+": "+ex.GetBaseException().Message);
                 }
             }
             if(group.Count==0)return;
@@ -327,6 +421,36 @@ namespace JokesMod
             transport=primary;
             foreach(var member in group)readyPool.Remove(member.Source);
             plugin.Report("Fishing monsters: visual-only batch of "+group.Count+" attached while reeling.");
+        }
+
+        Transport PrepareMember(Entry e,bool partner,GameObject fish,int index,List<Transport> group)
+        {
+            FishingFlightVisual visual=null;
+            try
+            {
+                var prefab=partner?e.PartnerPrefab:e.Prefab;
+                if(e.Name=="Plasmalax"&&prefab.transform.Find("Sorting Group/Head")!=null)
+                    prefab=prefab.transform.Find("Sorting Group/Head").gameObject;
+                try{visual=e.DancerGroup?FishingFlightVisual.CreateNativePair(prefab,fish.transform.position+GroupOffset(index),e.Name=="Great Conchfly"?"Driller A":"Dancer A",e.Name=="Great Conchfly"?"Driller B":"Dancer B"):e.Boss?FishingFlightVisual.CreateBoss(prefab,fish.transform.position+GroupOffset(index)):FishingFlightVisual.Create(prefab,fish.transform.position+GroupOffset(index));}
+                catch
+                {
+                    if(e.Boss||e==fallback||fallback==null||fallback.Prefab==null)throw;
+                    e.Unavailable=true;readyPool.Remove(e);Release(e);e=fallback;
+                    visual=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(index));
+                }
+                var member=new Transport{Source=e,IsPartner=partner,Visual=visual,Scene=SceneManager.GetActiveScene(),Index=index,Group=group};
+                Vector3 point;
+                bool found=TryFindBank(fish.transform.position,visual,out point,group,member);
+                if(!found&&!e.Boss&&fallback!=null&&fallback.Prefab!=null&&e!=fallback)
+                {
+                    var compact=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(index));
+                    visual.Dispose();visual=compact;member.Source=fallback;member.Visual=visual;
+                    found=TryFindBank(fish.transform.position,visual,out point,group,member);
+                }
+                member.Target=point;member.HasTarget=found;
+                return member;
+            }
+            catch {if(visual!=null)visual.Dispose();throw;}
         }
 
         bool TryFindBank(Vector3 near, FishingFlightVisual visual, out Vector3 point, List<Transport> group, Transport member)
@@ -417,10 +541,11 @@ namespace JokesMod
             GameObject enemy=null;
             try
             {
-                enemy=UnityEngine.Object.Instantiate(t.Source.Prefab,stage.transform,false);
+                enemy=UnityEngine.Object.Instantiate(t.IsPartner?t.Source.PartnerPrefab:t.Source.Prefab,stage.transform,false);
                 enemy.SetActive(false);enemy.transform.SetParent(null,false);
                 SceneManager.MoveGameObjectToScene(enemy,t.Scene);
-                enemy.name="Jokes Fishing | "+t.Source.Name;
+                enemy.name="Jokes Fishing | "+t.Source.Name+(t.IsPartner?" [partner]":"");
+                var adapter=t.IsPartner?t.Source.PartnerAdapter:t.Source.BossAdapter;
                 enemy.transform.position=t.Target;
                 foreach(var clamp in enemy.GetComponentsInChildren(constrainPosition,true))
                 {
@@ -434,10 +559,35 @@ namespace JokesMod
                     var noSave=type.GetField("dontSave",Members);
                     if(noSave!=null && noSave.FieldType==typeof(bool))noSave.SetValue(b,true);
                 }
-                var hp=enemy.GetComponent(healthManager);
-                var ignore=healthManager.GetField("ignorePersistence",Members);
-                if(ignore!=null && ignore.FieldType==typeof(bool))ignore.SetValue(hp,true);
+                if(adapter!=null)
+                {
+                    // Remove native completed-boss deactivation before adapter
+                    // hooks and again after they configure the clone.
+                    FishingBossIsolation.Apply(enemy);
+                    adapter.PreActivate(enemy);
+                    FishingBossIsolation.Apply(enemy);
+                }
+                foreach(var hp in enemy.GetComponentsInChildren(healthManager,true))
+                {
+                    var ignore=healthManager.GetField("ignorePersistence",Members);
+                    if(ignore!=null && ignore.FieldType==typeof(bool))ignore.SetValue(hp,true);
+                    if(t.Source.Boss)
+                    {
+                        foreach(var fieldName in new[]{"immuneToWater","ignoreWater"})
+                        {
+                            var water=healthManager.GetField(fieldName,Members);
+                            if(water!=null&&water.FieldType==typeof(bool))water.SetValue(hp,true);
+                        }
+                    }
+                }
                 enemy.SetActive(true);
+                if(adapter!=null)
+                {
+                    adapter.PostActivate(enemy);
+                    if(t.Source.Name=="The Unravelled")plugin.StartCoroutine(RouteUnravelledDefeat(enemy,t.Scene));
+                    if(t.Source.Name=="Seth"||t.Source.Name=="Lost Garmond"||t.Source.Name=="Pinstress")
+                        plugin.StartCoroutine(WakeNamedBoss(enemy,t.Source.Name,t.Scene));
+                }
                 if(t.Source.Name=="Bone Hunter Throw") SilenceArenaDeathSignals(enemy);
                 if(t.Source.Name=="Bone Hunter Fly Chief")
                     plugin.StartCoroutine(StartChiefBattle(enemy,t.Scene));
@@ -498,6 +648,55 @@ namespace JokesMod
             }
         }
 
+        IEnumerator RouteUnravelledDefeat(GameObject actor,Scene scene)
+        {
+            var hp=actor.GetComponent(healthManager);
+            var field=healthManager.GetField("hp",Members);
+            if(hp==null||field==null)yield break;
+            var fsmType=Type.GetType("PlayMakerFSM, PlayMaker",true);
+            while(actor!=null&&hp!=null&&SceneManager.GetActiveScene()==scene)
+            {
+                if((int)field.GetValue(hp)<=0)
+                {
+                    foreach(var f in actor.GetComponents(fsmType))
+                    {
+                        if(!Equals(fsmType.GetProperty("FsmName",Members).GetValue(f,null),"Control"))continue;
+                        var state=(string)fsmType.GetProperty("ActiveStateName",Members).GetValue(f,null);
+                        if(state!="Die"&&!state.StartsWith("Death",StringComparison.Ordinal))
+                            fsmType.GetMethod("SendEvent",new[]{typeof(string)}).Invoke(f,new object[]{"DIE"});
+                        break;
+                    }
+                    yield break;
+                }
+                yield return new WaitForSeconds(.1f);
+            }
+        }
+
+        IEnumerator WakeNamedBoss(GameObject actor,string name,Scene scene)
+        {
+            var type=Type.GetType("PlayMakerFSM, PlayMaker",true);
+            var fsmName=type.GetProperty("FsmName",Members);
+            var state=type.GetProperty("ActiveStateName",Members);
+            var send=type.GetMethod("SendEvent",new[]{typeof(string)});
+            var sent=new HashSet<string>();
+            float timeout=Time.unscaledTime+8f;
+            while(actor!=null&&SceneManager.GetActiveScene()==scene&&Time.unscaledTime<timeout)
+            {
+                foreach(var f in actor.GetComponents(type))
+                {
+                    if(!Equals(fsmName.GetValue(f,null),"Control"))continue;
+                    var currentState=(string)state.GetValue(f,null);
+                    string wake=null;
+                    if(name=="Seth"&&(currentState=="Dormant"||currentState=="Wake Antic"))wake="WAKE";
+                    if(name=="Lost Garmond"&&currentState=="Out of Start Range")wake="ENTER";
+                    if(name=="Lost Garmond"&&currentState=="Dormant")wake="WAKE";
+                    if(name=="Pinstress"&&currentState=="Dormant")wake="START BATTLE";
+                    if(wake!=null&&sent.Add(currentState))send.Invoke(f,new object[]{wake});
+                }
+                yield return null;
+            }
+        }
+
         void RestoreFish(Transport t)
         {
             if(t.Renderers==null)return;
@@ -522,14 +721,71 @@ namespace JokesMod
         {
             if(e==null||e==fallback||readyPool.Contains(e)||living.Exists(x=>x.Source==e)||
                 (transport!=null&&transport.Group.Exists(x=>x.Source==e)))return;
-            e.Asset.Unload();e.Prefab=null;
+            if(e.Asset!=null)e.Asset.Unload();e.Prefab=null;e.PartnerPrefab=null;
         }
         void OnSceneChanged(Scene old,Scene next){decidedFish=null;CancelTransport();Reap();}
+        int LivingActorCount()
+        {
+            int count=0;
+            foreach(var item in living)count+=item.Source.DancerGroup?2:1;
+            return count;
+        }
+        string BossControlState(GameObject obj)
+        {
+            var fsm=Type.GetType("PlayMakerFSM, PlayMaker",false);
+            if(fsm==null)return null;
+            foreach(var comp in obj.GetComponents(fsm))
+                if(Equals(fsm.GetProperty("FsmName",Members).GetValue(comp,null),"Control"))
+                    return fsm.GetProperty("ActiveStateName",Members).GetValue(comp,null) as string;
+            return null;
+        }
+        bool InTerminalBossState(GameObject obj)
+        {
+            var fsm=Type.GetType("PlayMakerFSM, PlayMaker",false);
+            if(fsm==null)return false;
+            var active=fsm.GetProperty("ActiveStateName",Members);
+            if(active==null)return false;
+            foreach(var comp in obj.GetComponents(fsm))
+            {
+                var name=active.GetValue(comp,null) as string;
+                if(name=="Dead"||name=="Death Pose"||name=="Death Blow"||
+                   name=="Final Death Land"||name=="Death Explode"||name=="Death Land")return true;
+            }
+            return false;
+        }
         void Reap()
         {
             for(int i=living.Count-1;i>=0;i--)
             {
-                var old=living[i];if(old.Actor!=null && old.Actor.activeInHierarchy && old.Actor.scene==SceneManager.GetActiveScene())continue;
+                var old=living[i];
+                if(old.Actor!=null && old.Actor.activeInHierarchy && old.Actor.scene==SceneManager.GetActiveScene())
+                {
+                    // Some native boss defeat animations leave the object enabled.
+                    // Let the native animation finish, then collect the dead actor.
+                    if(old.Source.Boss)
+                    {
+                        var hp=old.Actor.GetComponentsInChildren(healthManager,true);
+                        var dead=healthManager.GetField("isDead",Members);
+                        var hpField=healthManager.GetField("hp",Members);
+                        var special=healthManager.GetField("hasSpecialDeath",Members);
+                        bool allDead=hp.Length>0&&(dead!=null||hpField!=null);
+                        foreach(var h in hp)
+                        {
+                            if(dead!=null&&(bool)dead.GetValue(h))continue;
+                            // Negative HP can be a normal native phase transition.
+                            bool phaseActive=special!=null&&(bool)special.GetValue(h);
+                            if(hpField!=null&&(int)hpField.GetValue(h)<=0 &&
+                               (!phaseActive||InTerminalBossState(h.gameObject)))continue;
+                            allDead=false;
+                        }
+                        // The last Cogwork dancer resets HP to an invulnerable
+                        // sentinel while the native shared controller reaches End.
+                        if(old.Source.Name=="Cogwork Dancers"&&BossControlState(old.Actor)=="End")allDead=true;
+                        if(!allDead)old.DeadSince=-1f;
+                        else if(old.DeadSince<0)old.DeadSince=Time.unscaledTime;
+                    }
+                    if(old.DeadSince<0||Time.unscaledTime-old.DeadSince<30f)continue;
+                }
                 if(old.Actor!=null)UnityEngine.Object.Destroy(old.Actor);
                 living.RemoveAt(i);Release(old.Source);
             }
@@ -542,8 +798,9 @@ namespace JokesMod
             CancelTransport();
             if(preparation!=null)plugin.StopCoroutine(preparation);
             foreach(var x in living)if(x.Actor!=null)UnityEngine.Object.Destroy(x.Actor);
-            foreach(var e in entries)e.Asset.Unload();
+            foreach(var e in entries)if(e.Asset!=null)e.Asset.Unload();
             living.Clear();
+            LocalBossFixes.UnloadSupport();
         }
     }
 }

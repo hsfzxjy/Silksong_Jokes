@@ -12,7 +12,7 @@ def main():
         "version_number": version,
         "website_url": "https://github.com/hsfzxjy/Silksong_Jokes",
         "description": "A Silksong joke mod collection with the Fort cannon cart and random monster catches.",
-        "dependencies": ["silksong_modding-AssetHelper-1.3.2"],
+        "dependencies": ["silksong_modding-AssetHelper-1.3.2", "cometcake575-Architect-3.52.11"],
     }
     plugin = Path(dll).read_bytes()
     if not plugin.startswith(b"MZ"):

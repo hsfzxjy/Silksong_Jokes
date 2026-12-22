@@ -190,9 +190,7 @@ namespace JokesMod
             { "bay_island", "Woodtock Adult", "Woodtock Adult" },
             { "bay_island", "Woodtock Child", "Woodtock Child" },
             { "dust_maze_01", "Wraith", "Wraith" },
-        };
-        // Opt-in miniboss/boss candidates: original scene actors.
-        internal static readonly string[,] BossRows = {
+
             { "memory_ant_queen", "Boss Scene/Battle Scene/Wave 4/Bone Hunter Fly Chief", "Bone Hunter Fly Chief" },
             { "bone_east_25", "Battle Scene/Wave 1/Bone Hunter Throw", "Bone Hunter Throw" }
         };
