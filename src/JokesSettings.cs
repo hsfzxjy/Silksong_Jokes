@@ -15,6 +15,8 @@ namespace JokesMod
         string error, toast;
         float toastUntil;
         Vector2 scroll;
+        bool cursorOwned, previousCursorVisible;
+        CursorLockMode previousCursorLock;
         internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
@@ -118,12 +120,47 @@ namespace JokesMod
             if (!Application.isFocused) return IsOpen;
             if (capturing == null && Input.GetKeyDown(OpenKey.Value))
             {
-                IsOpen = !IsOpen;
-                error = null;
-                if (!IsOpen) config.Save();
+                SetOpen(!IsOpen);
                 return true;
             }
             return IsOpen;
+        }
+
+        void SetOpen(bool open)
+        {
+            IsOpen = open;
+            error = null;
+            if (open)
+            {
+                previousCursorVisible = Cursor.visible;
+                previousCursorLock = Cursor.lockState;
+                cursorOwned = true;
+                MaintainCursor();
+            }
+            else
+            {
+                capturing = null;
+                RestoreCursor();
+                config.Save();
+            }
+        }
+
+        // The game locks/hides the mouse during gameplay, and can do so again
+        // when switching input devices or menus. Keep ownership only while our
+        // settings are open, then return the exact state we borrowed.
+        internal void MaintainCursor()
+        {
+            if (!IsOpen || !cursorOwned || !Application.isFocused) return;
+            if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+            if (!Cursor.visible) Cursor.visible = true;
+        }
+
+        internal void RestoreCursor()
+        {
+            if (!cursorOwned) return;
+            cursorOwned = false;
+            Cursor.lockState = previousCursorLock;
+            Cursor.visible = previousCursorVisible;
         }
 
         internal void SetFixed(bool value)
@@ -142,6 +179,7 @@ namespace JokesMod
                     GUI.Box(new Rect((Screen.width - 310f) / 2f, 30f, 310f, 34f), toast);
                 return;
             }
+            MaintainCursor();
             var e = Event.current;
             if (capturing != null && e.type == EventType.KeyDown && e.keyCode != KeyCode.None)
             {
@@ -177,10 +215,7 @@ namespace JokesMod
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("Close", GUILayout.Width(85f)))
             {
-                IsOpen = false;
-                capturing = null;
-                error = null;
-                config.Save();
+                SetOpen(false);
             }
             GUILayout.EndHorizontal();
             scroll = GUILayout.BeginScrollView(scroll);

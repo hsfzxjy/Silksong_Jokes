@@ -40,10 +40,11 @@ namespace JokesMod
         }
         private void LateUpdate()
         {
+            if (settings != null) settings.MaintainCursor();
             if (cannon != null && !settings.IsOpen) cannon.Aim();
         }
         private void OnGUI() { if (settings != null) settings.Draw(); }
-        private void OnDisable() { if (cannon != null) cannon.Clear(); }
+        private void OnDisable() { if (settings != null) settings.RestoreCursor(); if (cannon != null) cannon.Clear(); }
         private void OnDestroy() { if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
         internal void Report(string s) { Logger.LogInfo(s); }
         internal void Warn(string s) { Logger.LogWarning(s); }
