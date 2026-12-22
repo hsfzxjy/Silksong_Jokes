@@ -18,7 +18,7 @@ namespace JokesMod
         internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
-        internal ConfigEntry<bool> FishingMonstersEnabled;
+        internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled;
         internal ConfigEntry<int> FishingMonsterChance;
         internal bool IsOpen { get; private set; }
 
@@ -43,7 +43,8 @@ namespace JokesMod
             AimSpeed = config.Bind("Fort cannon", "AimSpeed", 85f, new ConfigDescription(
                 "Aiming speed in degrees per second.", new AcceptableValueRange<float>(25f, 180f)));
             FishingMonstersEnabled = config.Bind("Fishing monsters", "Enabled", false,
-                "Spawn a random enemy on the bank after a successful catch. Normal rewards still drop.");
+                "Replace a successful catch with a random native enemy.");
+            FishingBossesEnabled = config.Bind("Fishing monsters", "IncludeBosses", true, "Allow curated boss encounters.");
             FishingMonsterChance = config.Bind("Fishing monsters", "Chance", 100, new ConfigDescription(
                 "Spawn chance per successful catch, in percent.", new AcceptableValueRange<int>(0, 100)));
             RegisterSection("Fishing monsters", delegate {
@@ -53,7 +54,9 @@ namespace JokesMod
                 GUILayout.Label("Chance per successful catch: " + FishingMonsterChance.Value + "%");
                 int chance = Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingMonsterChance.Value, 0, 100));
                 if (chance != FishingMonsterChance.Value) FishingMonsterChance.Value = chance;
-                GUILayout.Label("The normal catch still drops. Up to three bonus monsters at a time.");
+                bool bosses = GUILayout.Toggle(FishingBossesEnabled.Value, "Include selected bosses (8% of draws)");
+                if (bosses != FishingBossesEnabled.Value) FishingBossesEnabled.Value = bosses;
+                GUILayout.Label("A monster replaces the catch. AI activates only after landing.");
             });
             RegisterSection("General", delegate { DrawKey(open); });
             RegisterSection("Fort cannon", delegate {

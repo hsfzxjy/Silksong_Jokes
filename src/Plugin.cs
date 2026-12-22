@@ -32,6 +32,7 @@ namespace JokesMod
         {
             if (settings != null && settings.Update()) return;
             if (cannon != null) cannon.Update();
+            if (fishing != null) fishing.Update();
         }
         private void LateUpdate()
         {
