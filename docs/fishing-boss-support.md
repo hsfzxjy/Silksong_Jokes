@@ -10,7 +10,7 @@ A registered adapter is not a passing test. A portable enemy must land, enter a 
 
 ## Acceptance status
 
-Grand Mother Silk, Bell Eater, and Father of the Flame are intentionally excluded from the supported target roster at the owner鈥檚 request.
+Grand Mother Silk, Bell Eater, and Father of the Flame are intentionally excluded from the supported target roster at the owner閳ユ獨 request.
 
 The source catalog enumerates every target and the default pool explicitly lists the verified subset. Experimental adapters are excluded by default.
 
@@ -20,8 +20,8 @@ The source catalog enumerates every target and the default pool explicitly lists
 | Verified | Clover Dancers; Cogwork Dancers | Shared control, original sequences, phase HP and final defeat. Cogwork reached Final Kill and End. |
 | Verified | Plasmalax; Voltvyrm; Abersham the Insatiable; Gurr the Outcast; Pale Stag | Native scene support and original attacks, HP and defeat. |
 | Verified | Great Conchfly | Original shared Boss AI Double V; native hit and final driller kill, mourning, flight away, Battle End. |
-| Experimental | Lost Lace | Original slashes, counter, tendrils and dive work; verify full multi-phase damage and defeat. |
-| Experimental | Nyleth | Original actor and attack objects mapped; requires a complete two-phase runtime test. |
+| Verified | Lost Lace | Slashes, counters, tendrils, dive and summons; native mid-fight death, cocoon break, P3, special death released, native hit removed the actor. |
+| Verified | Nyleth | Native shooting, spike roar, leaps, phase shift, pollen blast; native hit released special death and removed the actor. |
 | Experimental | Plasmidia | Original teleport, heatseeker, bubble and dive stages run; final defeat is not yet verified. |
 
 All other entries in the source's verified set passed the isolated matrix. The candidate count denotes registered adapters rather than validated bosses. A raw prefab is not automatically safe to fight outside its source room.

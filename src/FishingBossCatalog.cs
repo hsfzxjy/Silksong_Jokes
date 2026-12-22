@@ -59,7 +59,7 @@ namespace JokesMod
             "Last Judge","Widow","Phantom","Moorwing","Broodmother","Summoned Saviour",
             "Disgraced Chef Lugoli","Watcher at the Edge","Shakra","Trobbio","Tormented Trobbio","Sister Splinter",
             "Pale Stag","Pinstress","Double Moss Mother","Abersham the Insatiable","Voltvyrm","Second Sentinel","Crawfather","Lost Garmond","First Sinner",
-            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers","Great Conchfly"
+            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers","Great Conchfly","Lost Lace","Nyleth"
         };
         internal static bool IsVerified(string name) { return System.Array.IndexOf(Verified,name)>=0; }
         // A matched encounter consumes two slots of the configured actor limit;
