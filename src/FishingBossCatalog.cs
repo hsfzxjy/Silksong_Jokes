@@ -53,13 +53,13 @@ namespace JokesMod
             { "Plasmidia", "" },
         };
         // Updated only after the isolated native-catch / attack / HP / defeat
-        // test matrix passes. Other candidates must be explicitly opted into.
+        // test matrix passes.
         internal static readonly string[] Verified = {
             "Moss Mother","Bell Beast","Lace","Savage Beastfly","Raging Conchfly","Skull Tyrant",
             "Last Judge","Widow","Phantom","Moorwing","Broodmother","Summoned Saviour",
             "Disgraced Chef Lugoli","Watcher at the Edge","Shakra","Trobbio","Tormented Trobbio","Sister Splinter",
             "Pale Stag","Pinstress","Double Moss Mother","Abersham the Insatiable","Voltvyrm","Second Sentinel","Crawfather","Lost Garmond","First Sinner",
-            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers","Great Conchfly","Lost Lace","Nyleth"
+            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers","Great Conchfly","Lost Lace","Nyleth","Plasmidia"
         };
         internal static bool IsVerified(string name) { return System.Array.IndexOf(Verified,name)>=0; }
         // A matched encounter consumes two slots of the configured actor limit;
@@ -69,8 +69,8 @@ namespace JokesMod
             { "Forebrothers Signis and Gron", "forebrother_signis", "forebrother_gron" },
         };
         // Native scene paths for published fixer methods which are not enabled
-        // in Architect's editor registry. These are experimental until tested.
-        internal static readonly string[,] Experimental = {
+        // in Architect's editor registry or supplied by Jokes itself.
+        internal static readonly string[,] SceneAdapters = {
             { "Bell Beast","Bone_05_boss","Boss Scene/Bone Beast","FixBellBeast","Bosses" },
             { "Lace","Bone_East_12","Boss Scene/Lace Boss1","FixLace1","WakeableBosses" },
             { "Raging Conchfly","Coral_27","Battle Scene/Wave 1/Coral Conch Driller Giant Solo","FixRagingConchfly","Bosses" },

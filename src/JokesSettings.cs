@@ -20,10 +20,10 @@ namespace JokesMod
         internal ConfigEntry<KeyCode> OpenKey, SpawnKey, LockKey;
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
-        internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled,FishingBossExperimental;
+        internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled;
         internal ConfigEntry<int> FishingMonsterChance, MaxBiteWait, FishingBossPercent, FishingMaxPerCatch;
         internal bool IsOpen { get; private set; }
-        internal int BossAvailable,BossVerified;
+        internal int BossVerified;
 
         sealed class KeyBinding
         {
@@ -60,7 +60,6 @@ namespace JokesMod
             FishingMonstersEnabled = config.Bind("Fishing monsters", "Enabled", false,
                 "Replace a successful catch with a random native enemy.");
             FishingBossesEnabled = config.Bind("Fishing monsters", "IncludeBosses", true, "Allow curated boss encounters.");
-            FishingBossExperimental = config.Bind("Fishing monsters","ExperimentalBossAdapters",false,"Include unverified portable boss adapters. Disposable saves only.");
             FishingMonsterChance = config.Bind("Fishing monsters", "Chance", 100, new ConfigDescription(
                 "Spawn chance per successful catch, in percent.", new AcceptableValueRange<int>(0, 100)));
             RegisterSection("Fishing monsters", delegate {
@@ -74,9 +73,7 @@ namespace JokesMod
                 if (bosses != FishingBossesEnabled.Value) FishingBossesEnabled.Value = bosses;
                 if(bosses) {
                     GUILayout.Label("Verified Boss encounters: " + BossVerified + " / " + FishingBossCatalog.Rows.GetLength(0));
-                    bool experimental=GUILayout.Toggle(FishingBossExperimental.Value,"Include experimental Boss adapters (test saves only)");
-                    if(experimental!=FishingBossExperimental.Value)FishingBossExperimental.Value=experimental;
-                    if(experimental)GUILayout.Label("Candidate adapters: "+BossAvailable+" (some may malfunction).");
+                    if(BossVerified<FishingBossCatalog.Rows.GetLength(0))GUILayout.Label("Full roster requires Architect 3.52.11 and its dependencies.");
                     GUILayout.Label("Boss " + FishingBossPercent.Value + "% / Normal " + (100-FishingBossPercent.Value) + "%");
                     int share=Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingBossPercent.Value,0,100));
                     if(share!=FishingBossPercent.Value)FishingBossPercent.Value=share;

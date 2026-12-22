@@ -12,7 +12,7 @@ A registered adapter is not a passing test. A portable enemy must land, enter a 
 
 Grand Mother Silk, Bell Eater, and Father of the Flame are intentionally excluded from the supported target roster at the owner閳ユ獨 request.
 
-The source catalog enumerates every target and the default pool explicitly lists the verified subset. Experimental adapters are excluded by default.
+All 46 retained encounters passed the isolated catch, native attack, hit and defeat-state acceptance matrix. Every retained target is in the verified pool; paired encounters require a maximum catch count of at least two.
 
 | Status | Encounter | Evidence or remaining issue |
 |---|---|---|
@@ -22,9 +22,9 @@ The source catalog enumerates every target and the default pool explicitly lists
 | Verified | Great Conchfly | Original shared Boss AI Double V; native hit and final driller kill, mourning, flight away, Battle End. |
 | Verified | Lost Lace | Slashes, counters, tendrils, dive and summons; native mid-fight death, cocoon break, P3, special death released, native hit removed the actor. |
 | Verified | Nyleth | Native shooting, spike roar, leaps, phase shift, pollen blast; native hit released special death and removed the actor. |
-| Experimental | Plasmidia | Original teleport, heatseeker, bubble and dive stages run; final defeat is not yet verified. |
+| Verified | Plasmidia | Original teleport, heatseeker, bubble and dive stages; TK Final released special death, native hit removed the actor. |
 
-All other entries in the source's verified set passed the isolated matrix. The candidate count denotes registered adapters rather than validated bosses. A raw prefab is not automatically safe to fight outside its source room.
+All other entries in the source's verified set passed the isolated matrix. The settings count denotes installed, verified adapters; missing dependency or asset load failure may reduce runtime availability. A raw prefab is not automatically safe to fight outside its source room.
 
 ## Evidence
 

@@ -24,12 +24,12 @@
 
 在 **F9 → Fishing monsters** 打开 **Reel in random monsters**（默认关闭）。触发时，原版鱼被替换为随机敌人；出水、拉线和飞行时仅显示敌人的原贴图，着地后才激活原版 AI 和碰撞。只替换普通鱼，避免消耗一次性宝物或任务物品。触发钓怪后不再回退成鱼；没有合适落脚点时扩大搜索范围、改抽小型敌人，必要时保持纯视觉状态直至有安全地面。
 
-普通种候选池包含 188 种（含原本误列为 Boss 的两种精英怪）。通过 **Include Boss encounters** 开启真实 Boss，并可调比例。完整目标为 46 种；F9 会显示已验证数量，未验证的适配器默认不参与随机，仅可在测试档案中通过实验选项启用。每次钓获的怪物数量上限为 1–10，双 Boss 组合占两个名额。
-Boss 场景适配使用 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 的原版 FSM 适配器，并补充本项目的场地和水面适配。请先安装其依赖；适配进度见 [Boss 支持状态](docs/fishing-boss-support.md)。
+普通种候选池包含 188 种（含原本误列为 Boss 的两种精英怪）。通过 **Include Boss encounters** 开启真实 Boss，并可调比例。完整 Boss 池包含 46 种，均已通过原版攻击、受击及战斗结束测试；F9 显示当前可用数量。每次钓获的怪物数量上限为 1–10，双 Boss 组合占两个名额。
+Boss 场景适配使用 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 的原版 FSM 适配器，并补充本项目的场地和水面适配。请先安装 Architect 及其依赖；适配详情见 [Boss 支持状态](docs/fishing-boss-support.md)。
 
 ## 手动安装
 
-1. 按 [BepInEx 5 手动安装教程](https://github.com/silksong-modding/BepInExPack-Silksong#installation-manual) 装好加载器，再安装 [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/) 及该版本标明的依赖。已有兼容的 BepInEx 5 时，不要再装一份加载器。
+1. 按 [BepInEx 5 手动安装教程](https://github.com/silksong-modding/BepInExPack-Silksong#installation-manual) 装好加载器，再安装 [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/) 及该版本标明的依赖。完整 Boss 池还需安装 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 及其依赖。已有兼容的 BepInEx 5 时，不要再装一份加载器。
 2. 从 [GitHub Releases](https://github.com/hsfzxjy/Silksong_Jokes/releases) 下载并解压 `Silksong_Jokes-版本.zip`，把 `plugins/Jokes.dll` 放进游戏目录的 `BepInEx/plugins/`。升级时替换旧 DLL，别同时保留两份。
 3. 进入存档，按 **F9** 看设置或 **F10** 放炮车。无需安装钓鱼图鉴。
 

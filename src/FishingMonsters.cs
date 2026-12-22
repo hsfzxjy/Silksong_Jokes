@@ -138,15 +138,15 @@ namespace JokesMod
                 if(pair)continue;
                 if(adapter==null)
                 {
-                    for(int j=0;j<FishingBossCatalog.Experimental.GetLength(0);j++)
+                    for(int j=0;j<FishingBossCatalog.SceneAdapters.GetLength(0);j++)
                     {
-                        if(FishingBossCatalog.Experimental[j,0]!=name)continue;
-                        adapter=ArchitectBoss.FindNative(FishingBossCatalog.Experimental[j,3],FishingBossCatalog.Experimental[j,4]);
+                        if(FishingBossCatalog.SceneAdapters[j,0]!=name)continue;
+                        adapter=ArchitectBoss.FindNative(FishingBossCatalog.SceneAdapters[j,3],FishingBossCatalog.SceneAdapters[j,4]);
                         if(adapter!=null)
                         {
                             try { entries.Add(new Entry { Name=name, Boss=true, BossAdapter=adapter,
-                                Room=FishingBossCatalog.Experimental[j,1],
-                                Asset=SceneAsset<GameObject>.FromScene(FishingBossCatalog.Experimental[j,1],FishingBossCatalog.Experimental[j,2]) }); }
+                                Room=FishingBossCatalog.SceneAdapters[j,1],
+                                Asset=SceneAsset<GameObject>.FromScene(FishingBossCatalog.SceneAdapters[j,1],FishingBossCatalog.SceneAdapters[j,2]) }); }
                             catch(Exception ex) { plugin.Warn("Fishing boss unavailable: "+name+" "+ex.GetBaseException().Message); }
                         }
                         break;
@@ -156,17 +156,15 @@ namespace JokesMod
                 }
                 entries.Add(new Entry {Name=name, Boss=true, BossAdapter=adapter});
             }
-            settings.BossAvailable=entries.FindAll(e=>e.Boss).Count;
             settings.BossVerified=entries.FindAll(e=>e.Boss&&FishingBossCatalog.IsVerified(e.Name)).Count;
-            plugin.Report("Fishing bosses: "+settings.BossAvailable+" registered of "+FishingBossCatalog.Rows.GetLength(0)+" planned.");
+            plugin.Report("Fishing bosses: "+settings.BossVerified+" verified adapters registered of "+FishingBossCatalog.Rows.GetLength(0)+" planned.");
         }
         bool Eligible(Entry e)
         {
-            return !e.Unavailable && (!e.Boss || FishingBossCatalog.IsVerified(e.Name)||settings.FishingBossExperimental.Value);
+            return !e.Unavailable && (!e.Boss || FishingBossCatalog.IsVerified(e.Name));
         }
         void RefreshBossCounts()
         {
-            settings.BossAvailable=entries.FindAll(x=>x.Boss&&!x.Unavailable).Count;
             settings.BossVerified=entries.FindAll(x=>x.Boss&&!x.Unavailable&&FishingBossCatalog.IsVerified(x.Name)).Count;
         }
         static Type GameType(string name) { return Type.GetType(name + ", Assembly-CSharp", true); }

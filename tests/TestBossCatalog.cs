@@ -16,9 +16,9 @@ class TestBossCatalog
         if(names.Count!=46||names.Contains("Bone Hunter Throw")||names.Contains("Bone Hunter Fly Chief")||names.Contains("Grand Mother Silk")||names.Contains("Bell Eater")||names.Contains("Father of the Flame"))
             throw new Exception("Incorrect boss target roster");
         var experiments=new HashSet<string>();
-        for(int i=0;i<FishingBossCatalog.Experimental.GetLength(0);i++)
+        for(int i=0;i<FishingBossCatalog.SceneAdapters.GetLength(0);i++)
         {
-            string name=FishingBossCatalog.Experimental[i,0];
+            string name=FishingBossCatalog.SceneAdapters[i,0];
             if(!names.Contains(name)||!experiments.Add(name))throw new Exception("Invalid experimental entry "+name);
         }
         var verified=new HashSet<string>();
@@ -26,6 +26,7 @@ class TestBossCatalog
         {
             if(!names.Contains(name)||!verified.Add(name))throw new Exception("Invalid verified roster: "+name);
         }
+        if(!verified.SetEquals(names))throw new Exception("Every retained boss must be verified");
         var pairs=new HashSet<string>();
         for(int i=0;i<FishingBossCatalog.Pairs.GetLength(0);i++)
         {
@@ -41,6 +42,6 @@ class TestBossCatalog
             if(names.Contains(name))throw new Exception("Normal roster contains boss "+name);
         }
         if(!hasThrow||!hasChief)throw new Exception("Previously working elites lost");
-        Console.WriteLine("Passed boss roster: 46 unique encounters, experimental candidates mapped, elites remain ordinary.");
+        Console.WriteLine("Passed boss roster: 46 unique encounters, all adapters verified, elites remain ordinary.");
     }
 }
