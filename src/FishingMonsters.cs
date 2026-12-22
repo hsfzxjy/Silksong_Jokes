@@ -11,7 +11,7 @@ namespace JokesMod
     internal sealed class FishingMonsters
     {
         const int Terrain = 1 << 8;
-        const int MaxAlive = 3;
+        const int MaxAlive = 30;
         const string PatchId = "local.hsfzxjy.silksong.jokes.fishing";
         const BindingFlags Members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         readonly Plugin plugin;
@@ -25,7 +25,8 @@ namespace JokesMod
         readonly MethodInfo getState, isGameplay, nativeSwitch, collectibleFish;
         readonly PropertyInfo fsmVariables;
         static FishingMonsters current;
-        Entry ready, fallback;
+        readonly List<Entry> readyPool=new List<Entry>();
+        Entry fallback;
         GameObject decidedFish;
         Transport transport;
         Coroutine preparation, flight;
@@ -53,7 +54,9 @@ namespace JokesMod
             internal Vector3 Target;
             internal Renderer[] Renderers;
             internal bool[] Hidden;
-            internal bool Flying, HasTarget;
+            internal bool Flying, HasTarget, Done;
+            internal List<Transport> Group;
+            internal int Index;
         }
 
         internal FishingMonsters(Plugin plugin, JokesSettings settings)
@@ -138,9 +141,12 @@ namespace JokesMod
                     if(name=="Catch")m.decidedFish=null;
                     return true;
                 }
-                Vector3 landing;
-                if (m.TryFindBank(fish.transform.position,t.Visual,out landing))
-                { t.Target=landing; t.HasTarget=true; }
+                foreach(var member in t.Group)
+                {
+                    Vector3 landing;
+                    if(!member.HasTarget && m.TryFindBank(fish.transform.position,member.Visual,out landing,t.Group,member))
+                    {member.Target=landing;member.HasTarget=true;}
+                }
                 var recycle=m.getState.Invoke(__instance,new object[]{"Recycle"});
                 if(recycle==null){m.CancelTransport();return true;}
                 t.Flying=true;
@@ -149,7 +155,7 @@ namespace JokesMod
                 // which reenters this prefix only for Recycle, then skip Catch.
                 m.nativeSwitch.Invoke(__instance,new[]{recycle});
                 m.flight=m.plugin.StartCoroutine(m.Land(t));
-                m.plugin.Report("Fishing monsters: native Recycle replaced "+name+" for "+t.Source.Name);
+                m.plugin.Report("Fishing monsters: native Recycle replaced "+name+" with "+t.Group.Count+" monsters.");
                 return false;
             }
             catch(Exception ex) { m.plugin.Warn("Fishing monsters: "+ex.GetBaseException()); return true; }
@@ -177,25 +183,34 @@ namespace JokesMod
             {
                 if (transport.Fish==null || !transport.Fish.activeInHierarchy || transport.Scene!=SceneManager.GetActiveScene() ||
                     !settings.FishingMonstersEnabled.Value) CancelTransport();
-                else transport.Visual.Object.transform.position=transport.Fish.transform.position;
+                else foreach(var member in transport.Group)
+                    member.Visual.Object.transform.position=transport.Fish.transform.position+GroupOffset(member.Index);
             }
             if (!settings.FishingMonstersEnabled.Value || !InGame()) return;
-            if(ready!=null && ready.Boss && !settings.FishingBossesEnabled.Value){var previous=ready;ready=null;Release(previous);}
-            if(preparation==null && fallback!=null && fallback.Prefab==null && !fallback.Unavailable)
-            { preparation=plugin.StartCoroutine(PrepareFallback());return; }
-            if (ready!=null || preparation!=null || transport!=null || Time.unscaledTime<prepareAfter) return;
-            Reap();
-            if (living.Count>=MaxAlive) return;
-            Entry candidate=null;
-            int seen=0;
-            bool wantBoss=settings.FishingBossesEnabled.Value && random.Next(100)<8 && entries.Exists(x=>x.Boss && !x.Unavailable);
-            for(int i=0;i<entries.Count;i++)
+            if(preparation!=null || transport!=null || Time.unscaledTime<prepareAfter)return;
+            // Maintain small independently prepared pools, so a 0% / 100%
+            // ratio and changes made in settings take effect on the next draw.
+            for(int i=readyPool.Count-1;i>=0;i--)
             {
-                var e=entries[i];
-                if (e.Unavailable || i==last || e.Boss!=wantBoss) continue;
-                if (random.Next(++seen)==0) candidate=e;
+                var e=readyPool[i];
+                if(e.Boss&&!settings.FishingBossesEnabled.Value)
+                {readyPool.RemoveAt(i);Release(e);}
             }
-            if(candidate!=null) preparation=plugin.StartCoroutine(Prepare(candidate));
+            if(fallback!=null && fallback.Prefab==null && !fallback.Unavailable)
+            { preparation=plugin.StartCoroutine(PrepareFallback());return; }
+            Reap();
+            if(living.Count>=MaxAlive)return;
+            int normalTarget=Math.Min(6,settings.FishingMaxPerCatch.Value+1);
+            int bossTarget=settings.FishingBossesEnabled.Value?Math.Min(2,entries.FindAll(x=>x.Boss&&!x.Unavailable).Count):0;
+            bool wantBoss=readyPool.FindAll(x=>x.Boss).Count<bossTarget;
+            if(!wantBoss && readyPool.FindAll(x=>!x.Boss).Count>=normalTarget)return;
+            Entry candidate=null;int seen=0;
+            foreach(var e in entries)
+            {
+                if(e.Unavailable||e.Boss!=wantBoss||readyPool.Contains(e))continue;
+                if(random.Next(++seen)==0)candidate=e;
+            }
+            if(candidate!=null)preparation=plugin.StartCoroutine(Prepare(candidate));
         }
 
         IEnumerator PrepareFallback()
@@ -232,68 +247,95 @@ namespace JokesMod
                     Release(e);
                     yield break;
                 }
-                ready=e;
+                if(!readyPool.Contains(e))readyPool.Add(e);
             }
             finally { preparation=null; prepareAfter=Time.unscaledTime+0.5f; }
+        }
+
+        static Vector3 GroupOffset(int i)
+        {
+            if(i==0)return Vector3.zero;
+            int ring=(i+1)/2;
+            return new Vector3((i%2==0?1f:-1f)*ring*0.9f,ring*0.65f,-i*0.01f);
+        }
+
+        Entry DrawReady(List<Transport> group)
+        {
+            int share=settings.FishingBossesEnabled.Value?settings.FishingBossPercent.Value:0;
+            bool boss=FishingDrawPolicy.DrawBoss(random,share);
+            var pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&x.Boss==boss);
+            if(pool.Count==0)pool=entries.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&x.Boss==boss);
+            if(pool.Count==0)
+            {
+                // A newly enabled pool may still be loading; don't silently
+                // draw a boss when the user set its share to zero.
+                pool=readyPool.FindAll(x=>x.Prefab!=null&&!x.Unavailable&&(!x.Boss||share>0));
+                if(pool.Count==0)return fallback!=null&&fallback.Prefab!=null?fallback:null;
+            }
+            var distinct=pool.FindAll(x=>!group.Exists(y=>y.Source==x));
+            if(distinct.Count>0)pool=distinct;
+            return pool[random.Next(pool.Count)];
         }
 
         void BeginTransport(GameObject fish)
         {
             Reap();
-            if (transport!=null || living.Count>=MaxAlive || random.Next(100)>=settings.FishingMonsterChance.Value) return;
-            var e=ready ?? (fallback!=null && fallback.Prefab!=null ? fallback : null);
-            if(e==null || (e.Boss && !settings.FishingBossesEnabled.Value))return;
-            FishingFlightVisual visual=null;
-            try
+            if(transport!=null||living.Count>=MaxAlive||random.Next(100)>=settings.FishingMonsterChance.Value)return;
+            int count=FishingDrawPolicy.DrawCount(random,settings.FishingMaxPerCatch.Value,MaxAlive-living.Count);
+            var group=new List<Transport>();
+            for(int i=0;i<count;i++)
             {
-                try { visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position); }
+                var e=DrawReady(group);
+                if(e==null)break;
+                FishingFlightVisual visual=null;
+                try
+                {
+                    try{visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position+GroupOffset(i));}
+                    catch(Exception ex)
+                    {
+                        if(e==fallback||fallback==null||fallback.Prefab==null)throw;
+                        e.Unavailable=true;readyPool.Remove(e);Release(e);
+                        plugin.Warn("Fishing monsters: missing sprite; using compact enemy: "+ex.GetBaseException().Message);
+                        e=fallback;visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position+GroupOffset(i));
+                    }
+                    var member=new Transport{Source=e,Visual=visual,Scene=SceneManager.GetActiveScene(),Index=i,Group=group};
+                    Vector3 point;
+                    bool found=TryFindBank(fish.transform.position,visual,out point,group,member);
+                    if(!found&&fallback!=null&&fallback.Prefab!=null&&e!=fallback)
+                    {
+                        var compact=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position+GroupOffset(i));
+                        visual.Dispose();visual=compact;e=fallback;
+                        member.Source=e;member.Visual=visual;
+                        found=TryFindBank(fish.transform.position,visual,out point,group,member);
+                    }
+                    member.Target=point;member.HasTarget=found;
+                    group.Add(member);
+                }
                 catch(Exception ex)
                 {
-                    if(e==fallback || fallback==null || fallback.Prefab==null)throw;
-                    e.Unavailable=true;
-                    plugin.Warn("Fishing monsters: sprite unavailable for "+e.Name+"; using a compact enemy. "+ex.GetBaseException().Message);
-                    if(ready==e)ready=null;
-                    Release(e);
-                    e=fallback;
-                    visual=FishingFlightVisual.Create(e.Prefab,fish.transform.position);
+                    if(visual!=null)visual.Dispose();
+                    plugin.Warn("Fishing monsters: cannot prepare member "+i+": "+ex.GetBaseException().Message);
                 }
-                Vector3 point;
-                bool found=TryFindBank(fish.transform.position,visual,out point);
-                if(!found && fallback!=null && fallback.Prefab!=null && e!=fallback)
-                {
-                    var smaller=FishingFlightVisual.Create(fallback.Prefab,fish.transform.position);
-                    visual.Dispose();
-                    if(ready==e)ready=null;
-                    Release(e);
-                    e=fallback;visual=smaller;
-                    found=TryFindBank(fish.transform.position,visual,out point);
-                }
-                var renderers=fish.GetComponentsInChildren<Renderer>(true);
-                var hidden=new bool[renderers.Length];
-                for(int i=0;i<renderers.Length;i++)
-                {
-                    hidden[i]=renderers[i].forceRenderingOff;
-                    renderers[i].forceRenderingOff=true;
-                }
-                transport=new Transport{ Source=e,Fish=fish,Visual=visual,Scene=SceneManager.GetActiveScene(),
-                    Target=point,HasTarget=found,Renderers=renderers,Hidden=hidden };
-                if(ready==e)ready=null;
-                plugin.Report("Fishing monsters: visual-only "+e.Name+" attached while reeling.");
             }
-            catch(Exception ex)
-            {
-                if(visual!=null)visual.Dispose();
-                e.Unavailable=true; ready=null; Release(e);
-                plugin.Warn("Fishing monsters: cannot display "+e.Name+": "+ex.GetBaseException().Message);
-            }
+            if(group.Count==0)return;
+            var primary=group[0];
+            primary.Fish=fish;
+            primary.Renderers=fish.GetComponentsInChildren<Renderer>(true);
+            primary.Hidden=new bool[primary.Renderers.Length];
+            for(int i=0;i<primary.Renderers.Length;i++)
+            {primary.Hidden[i]=primary.Renderers[i].forceRenderingOff;primary.Renderers[i].forceRenderingOff=true;}
+            transport=primary;
+            foreach(var member in group)readyPool.Remove(member.Source);
+            plugin.Report("Fishing monsters: visual-only batch of "+group.Count+" attached while reeling.");
         }
 
-        bool TryFindBank(Vector3 near, FishingFlightVisual visual, out Vector3 point)
+        bool TryFindBank(Vector3 near, FishingFlightVisual visual, out Vector3 point, List<Transport> group, Transport member)
         {
             var hero=heroInstance.GetValue(null,null) as Component;
             if(hero==null){point=default(Vector3);return false;}
             var p=hero.transform.position;
             float direction=near.x<p.x?-1f:1f;
+            if(member.Index%2!=0)direction=-direction;
             float width=Mathf.Clamp(visual.Width,0.8f,5f), height=Mathf.Clamp(visual.Height,1.5f,6f);
             for(int i=0;i<36;i++)
             {
@@ -307,7 +349,9 @@ namespace JokesMod
                 foreach(var c in Physics2D.OverlapPointAll(ground.point+Vector2.up*0.3f))
                     if(c.GetComponentInParent(waterType)!=null){wet=true;break;}
                 if(wet)continue;
-                point=new Vector3(center.x,ground.point.y-visual.Bottom+0.04f,p.z-0.01f);
+                var candidate=new Vector3(center.x,ground.point.y-visual.Bottom+0.04f,p.z-0.01f);
+                if(group.Exists(other=>other!=member&&!other.Done&&other.HasTarget&&Mathf.Abs(other.Target.x-candidate.x)<(Mathf.Clamp(other.Visual.Width,0.8f,5f)+width)/2f+0.55f&&Mathf.Abs(other.Target.y-candidate.y)<Mathf.Max(height,other.Visual.Height)))continue;
+                point=candidate;
                 return true;
             }
             point=default(Vector3);return false;
@@ -315,53 +359,56 @@ namespace JokesMod
 
         IEnumerator Land(Transport t)
         {
-            // The old actor enters its standard Recycle path before another
-            // frame is rendered; then the visual follows a ballistic arc.
             yield return null;
             RestoreFish(t);
-            // Once a catch has been converted, it never becomes a fish again.
-            // If there was no dry landing at the moment of reeling, retain the
-            // inert sprite until the player reaches a suitable bank.
+            var flights=new List<IEnumerator>();
+            foreach(var member in t.Group)flights.Add(LandOne(member));
+            try
+            {
+                while(flights.Count>0)
+                {
+                    for(int i=flights.Count-1;i>=0;i--)
+                    {
+                        try{if(!flights[i].MoveNext())flights.RemoveAt(i);}
+                        catch(Exception ex){flights.RemoveAt(i);plugin.Warn("Fishing flight: "+ex.GetBaseException());}
+                    }
+                    yield return null;
+                }
+            }
+            finally { FinishBatch(t); }
+        }
+
+        IEnumerator LandOne(Transport t)
+        {
             float nextSearch=0f;
             while(!t.HasTarget)
             {
-                if(t.Scene!=SceneManager.GetActiveScene() || t.Visual.Object==null)
-                {
-                    CancelTransport();yield break;
-                }
+                if(t.Scene!=SceneManager.GetActiveScene()||t.Visual.Object==null)yield break;
                 if(Time.unscaledTime>=nextSearch)
                 {
-                    nextSearch=Time.unscaledTime+0.15f;
-                    Vector3 found;
-                    if(TryFindBank(t.Visual.Object.transform.position,t.Visual,out found))
+                    nextSearch=Time.unscaledTime+0.15f;Vector3 found;
+                    if(TryFindBank(t.Visual.Object.transform.position,t.Visual,out found,t.Group,t))
                     {t.Target=found;t.HasTarget=true;break;}
                 }
                 var hero=heroInstance.GetValue(null,null) as Component;
-                if(hero!=null)t.Visual.Object.transform.position=Vector3.MoveTowards(t.Visual.Object.transform.position,hero.transform.position+Vector3.up*2f,5f*Time.deltaTime);
+                if(hero!=null)t.Visual.Object.transform.position=Vector3.MoveTowards(t.Visual.Object.transform.position,hero.transform.position+Vector3.up*2f+GroupOffset(t.Index),5f*Time.deltaTime);
                 yield return null;
             }
             var start=t.Visual.Object.transform.position;
-            float duration=Mathf.Clamp(Vector3.Distance(start,t.Target)/12f,0.45f,1.15f);
+            float duration=Mathf.Clamp(Vector3.Distance(start,t.Target)/12f,0.45f,1.15f)+t.Index*0.06f;
             float elapsed=0f;
-            try
+            while(elapsed<duration)
             {
-                while(elapsed<duration)
-                {
-                    if(t.Scene!=SceneManager.GetActiveScene() || t.Visual.Object==null)yield break;
-                    elapsed+=Time.deltaTime;
-                    float q=Mathf.Clamp01(elapsed/duration);
-                    t.Visual.Object.transform.position=Vector3.Lerp(start,t.Target,q)+Vector3.up*(4f*q*(1f-q)*Mathf.Max(2f,duration*3f));
-                    yield return null;
-                }
-                if(t.Scene!=SceneManager.GetActiveScene())yield break;
-                t.Visual.Object.SetActive(false);
-                SpawnActor(t);
+                if(t.Scene!=SceneManager.GetActiveScene()||t.Visual.Object==null)yield break;
+                elapsed+=Time.deltaTime;
+                float q=Mathf.Clamp01(elapsed/duration);
+                t.Visual.Object.transform.position=Vector3.Lerp(start,t.Target,q)+Vector3.up*(4f*q*(1f-q)*Mathf.Max(2f,duration*3f));
+                yield return null;
             }
-            finally
-            {
-                t.Visual.Dispose(); transport=null; flight=null;
-                if(!living.Exists(x=>x.Source==t.Source))Release(t.Source);
-            }
+            if(t.Scene!=SceneManager.GetActiveScene())yield break;
+            t.Visual.Object.SetActive(false);
+            SpawnActor(t);
+            t.Done=true;
         }
 
         void SpawnActor(Transport t)
@@ -457,16 +504,24 @@ namespace JokesMod
             for(int i=0;i<t.Renderers.Length;i++)if(t.Renderers[i]!=null)t.Renderers[i].forceRenderingOff=t.Hidden[i];
             t.Renderers=null;
         }
+        void FinishBatch(Transport t)
+        {
+            if(transport!=t)return;
+            RestoreFish(t);
+            transport=null;flight=null;
+            foreach(var member in t.Group)member.Visual.Dispose();
+            foreach(var member in t.Group)Release(member.Source);
+        }
         void CancelTransport()
         {
             var t=transport;if(t==null)return;
             if(flight!=null){plugin.StopCoroutine(flight);flight=null;}
-            RestoreFish(t);t.Visual.Dispose();transport=null;
-            Release(t.Source);
+            FinishBatch(t);
         }
         void Release(Entry e)
         {
-            if(e==null || e==fallback || e==ready || living.Exists(x=>x.Source==e) || (transport!=null && transport.Source==e))return;
+            if(e==null||e==fallback||readyPool.Contains(e)||living.Exists(x=>x.Source==e)||
+                (transport!=null&&transport.Group.Exists(x=>x.Source==e)))return;
             e.Asset.Unload();e.Prefab=null;
         }
         void OnSceneChanged(Scene old,Scene next){decidedFish=null;CancelTransport();Reap();}

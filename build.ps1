@@ -49,4 +49,9 @@ $tests = Join-Path $build 'TestSceneAsset.exe'
 if ($LASTEXITCODE) { throw 'Test compilation failed.' }
 & $tests
 if ($LASTEXITCODE) { throw 'Scene asset tests failed.' }
+$drawTests = Join-Path $build 'TestFishingDrawPolicy.exe'
+& $csc /nologo /langversion:5 "/out:$drawTests" (Join-Path $PSScriptRoot 'src/FishingDrawPolicy.cs') (Join-Path $PSScriptRoot 'tests/TestFishingDrawPolicy.cs')
+if ($LASTEXITCODE) { throw 'Fishing draw test compilation failed.' }
+& $drawTests
+if ($LASTEXITCODE) { throw 'Fishing draw tests failed.' }
 Invoke-Python @('tools/package.py', $dll, $version, (Join-Path $dist "Silksong_Jokes-$version.zip"))

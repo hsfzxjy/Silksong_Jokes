@@ -19,7 +19,7 @@ namespace JokesMod
         internal ConfigEntry<bool> FixedPosition, AimEnabled;
         internal ConfigEntry<float> AimSpeed;
         internal ConfigEntry<bool> FishingMonstersEnabled, FishingBossesEnabled;
-        internal ConfigEntry<int> FishingMonsterChance;
+        internal ConfigEntry<int> FishingMonsterChance, MaxBiteWait, FishingBossPercent, FishingMaxPerCatch;
         internal bool IsOpen { get; private set; }
 
         sealed class KeyBinding
@@ -42,6 +42,18 @@ namespace JokesMod
             AimEnabled = config.Bind("Fort cannon", "AimEnabled", true, "Aim with the game's horizontal movement while inside the cannon.");
             AimSpeed = config.Bind("Fort cannon", "AimSpeed", 85f, new ConfigDescription(
                 "Aiming speed in degrees per second.", new AcceptableValueRange<float>(25f, 180f)));
+            MaxBiteWait = config.Bind("Fishing", "MaxBiteWaitSeconds", 5,
+                new ConfigDescription("Maximum seconds from valid bait waiting to an actual bite. Zero is vanilla.", new AcceptableValueRange<int>(0,60)));
+            RegisterSection("Fishing", delegate {
+                GUILayout.Label("Maximum bite wait: " + (MaxBiteWait.Value==0 ? "Vanilla" : MaxBiteWait.Value+" s"));
+                int wait = Mathf.RoundToInt(GUILayout.HorizontalSlider(MaxBiteWait.Value,0,60));
+                if(wait!=MaxBiteWait.Value)MaxBiteWait.Value=wait;
+                GUILayout.Label("Does not change casting or reeling difficulty.");
+            });
+            FishingBossPercent = config.Bind("Fishing monsters","BossPercent",8,
+                new ConfigDescription("Boss share of monster draws.",new AcceptableValueRange<int>(0,100)));
+            FishingMaxPerCatch = config.Bind("Fishing monsters","MaxPerCatch",1,
+                new ConfigDescription("Random count from 1 to this limit per catch.",new AcceptableValueRange<int>(1,10)));
             FishingMonstersEnabled = config.Bind("Fishing monsters", "Enabled", false,
                 "Replace a successful catch with a random native enemy.");
             FishingBossesEnabled = config.Bind("Fishing monsters", "IncludeBosses", true, "Allow curated boss encounters.");
@@ -54,9 +66,17 @@ namespace JokesMod
                 GUILayout.Label("Chance per successful catch: " + FishingMonsterChance.Value + "%");
                 int chance = Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingMonsterChance.Value, 0, 100));
                 if (chance != FishingMonsterChance.Value) FishingMonsterChance.Value = chance;
-                bool bosses = GUILayout.Toggle(FishingBossesEnabled.Value, "Include selected bosses (8% of draws)");
+                bool bosses = GUILayout.Toggle(FishingBossesEnabled.Value, "Include selected bosses");
                 if (bosses != FishingBossesEnabled.Value) FishingBossesEnabled.Value = bosses;
-                GUILayout.Label("A monster replaces the catch. AI activates only after landing.");
+                if(bosses) {
+                    GUILayout.Label("Boss " + FishingBossPercent.Value + "% / Normal " + (100-FishingBossPercent.Value) + "%");
+                    int share=Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingBossPercent.Value,0,100));
+                    if(share!=FishingBossPercent.Value)FishingBossPercent.Value=share;
+                }
+                GUILayout.Label("Monsters per catch: 1 - " + FishingMaxPerCatch.Value);
+                int max=Mathf.RoundToInt(GUILayout.HorizontalSlider(FishingMaxPerCatch.Value,1,10));
+                if(max!=FishingMaxPerCatch.Value)FishingMaxPerCatch.Value=max;
+                GUILayout.Label("AI activates only after landing.");
             });
             RegisterSection("General", delegate { DrawKey(open); });
             RegisterSection("Fort cannon", delegate {

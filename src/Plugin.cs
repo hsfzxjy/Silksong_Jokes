@@ -14,6 +14,7 @@ namespace JokesMod
     {
         private FortCannon cannon;
         private FishingMonsters fishing;
+        private FishingBiteTimer bite;
         private JokesSettings settings;
         private void Awake()
         {
@@ -21,6 +22,8 @@ namespace JokesMod
             {
                 settings = new JokesSettings(Config);
                 cannon = new FortCannon(this, settings);
+                try { bite = new FishingBiteTimer(this, settings); }
+                catch (Exception e) { Logger.LogWarning("Fishing bite timer unavailable: " + e.GetBaseException()); }
                 try { fishing = new FishingMonsters(this, settings); }
                 catch (Exception e) { Logger.LogWarning("Fishing monsters unavailable: " + e.GetBaseException()); }
                 Logger.LogInfo("Jokes ready. Settings: " + settings.OpenKey.Value + ".");
@@ -30,6 +33,7 @@ namespace JokesMod
 
         private void Update()
         {
+            if (bite != null) bite.Update();
             if (settings != null && settings.Update()) return;
             if (cannon != null) cannon.Update();
             if (fishing != null) fishing.Update();
@@ -40,7 +44,7 @@ namespace JokesMod
         }
         private void OnGUI() { if (settings != null) settings.Draw(); }
         private void OnDisable() { if (cannon != null) cannon.Clear(); }
-        private void OnDestroy() { if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
+        private void OnDestroy() { if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
         internal void Report(string s) { Logger.LogInfo(s); }
         internal void Warn(string s) { Logger.LogWarning(s); }
     }
