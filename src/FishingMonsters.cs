@@ -123,7 +123,6 @@ namespace JokesMod
             {
                 var name=FishingBossCatalog.Rows[i,0];
                 var id=FishingBossCatalog.Rows[i,1];
-                if(FishingBossCatalog.IsKnownBroken(name)){plugin.Report("Fishing boss awaiting repair: "+name);continue;}
                 var adapter=ArchitectBoss.Find(id);
                 bool pair=false;
                 for(int j=0;j<FishingBossCatalog.Pairs.GetLength(0);j++)
@@ -157,18 +156,17 @@ namespace JokesMod
                 }
                 entries.Add(new Entry {Name=name, Boss=true, BossAdapter=adapter});
             }
-            settings.BossAvailable=entries.FindAll(e=>e.Boss&&!FishingBossCatalog.IsKnownBroken(e.Name)).Count;
+            settings.BossAvailable=entries.FindAll(e=>e.Boss).Count;
             settings.BossVerified=entries.FindAll(e=>e.Boss&&FishingBossCatalog.IsVerified(e.Name)).Count;
             plugin.Report("Fishing bosses: "+settings.BossAvailable+" registered of "+FishingBossCatalog.Rows.GetLength(0)+" planned.");
         }
         bool Eligible(Entry e)
         {
-            return !e.Unavailable && (!e.Boss || (!FishingBossCatalog.IsKnownBroken(e.Name) &&
-                (FishingBossCatalog.IsVerified(e.Name)||settings.FishingBossExperimental.Value)));
+            return !e.Unavailable && (!e.Boss || FishingBossCatalog.IsVerified(e.Name)||settings.FishingBossExperimental.Value);
         }
         void RefreshBossCounts()
         {
-            settings.BossAvailable=entries.FindAll(x=>x.Boss&&!x.Unavailable&&!FishingBossCatalog.IsKnownBroken(x.Name)).Count;
+            settings.BossAvailable=entries.FindAll(x=>x.Boss&&!x.Unavailable).Count;
             settings.BossVerified=entries.FindAll(x=>x.Boss&&!x.Unavailable&&FishingBossCatalog.IsVerified(x.Name)).Count;
         }
         static Type GameType(string name) { return Type.GetType(name + ", Assembly-CSharp", true); }
@@ -781,6 +779,7 @@ namespace JokesMod
                         // The last Cogwork dancer resets HP to an invulnerable
                         // sentinel while the native shared controller reaches End.
                         if(old.Source.Name=="Cogwork Dancers"&&BossControlState(old.Actor)=="End")allDead=true;
+                        if(old.Source.Name=="Great Conchfly"&&BossControlState(old.Actor)=="Battle End")allDead=true;
                         if(!allDead)old.DeadSince=-1f;
                         else if(old.DeadSince<0)old.DeadSince=Time.unscaledTime;
                     }

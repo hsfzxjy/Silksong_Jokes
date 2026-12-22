@@ -1,6 +1,6 @@
 # Fishing boss portability
 
-Scope: 49 distinct boss encounters (base game + Sea of Sorrow), including paired encounters. The earlier Bone Hunter Throw and Bone Hunter Fly Chief are ordinary/elite enemies and no longer contribute to Boss probability. The two rematches sharing the same encounter identity do not get extra random-selection weight.
+Scope: 46 distinct boss encounters (base game + Sea of Sorrow), including paired encounters. The earlier Bone Hunter Throw and Bone Hunter Fly Chief are ordinary/elite enemies and no longer contribute to Boss probability. The two rematches sharing the same encounter identity do not get extra random-selection weight.
 
 ## Approach
 
@@ -10,6 +10,8 @@ A registered adapter is not a passing test. A portable enemy must land, enter a 
 
 ## Acceptance status
 
+Grand Mother Silk, Bell Eater, and Father of the Flame are intentionally excluded from the supported target roster at the owner鈥檚 request.
+
 The source catalog enumerates every target and the default pool explicitly lists the verified subset. Experimental adapters are excluded by default.
 
 | Status | Encounter | Evidence or remaining issue |
@@ -17,13 +19,10 @@ The source catalog enumerates every target and the default pool explicitly lists
 | Verified | Double Moss Mother; Forebrothers Signis and Gron | Both actors landed, showed native attack states and took damage; native defeat behavior observed. |
 | Verified | Clover Dancers; Cogwork Dancers | Shared control, original sequences, phase HP and final defeat. Cogwork reached Final Kill and End. |
 | Verified | Plasmalax; Voltvyrm; Abersham the Insatiable; Gurr the Outcast; Pale Stag | Native scene support and original attacks, HP and defeat. |
-| Experimental | Great Conchfly | Original two-body controller and initial movement work; verify local bounds, coordinated attacks and final defeat. |
+| Verified | Great Conchfly | Original shared Boss AI Double V; native hit and final driller kill, mourning, flight away, Battle End. |
 | Experimental | Lost Lace | Original slashes, counter, tendrils and dive work; verify full multi-phase damage and defeat. |
 | Experimental | Nyleth | Original actor and attack objects mapped; requires a complete two-phase runtime test. |
 | Experimental | Plasmidia | Original teleport, heatseeker, bubble and dive stages run; final defeat is not yet verified. |
-| Not enabled | Grand Mother Silk | The published adapter has incomplete support preloads; scene-specific hair, rubble, strands and ending orchestration require a dedicated local adapter. |
-| Not mapped | Father of the Flame | Belltown_08 / Boss Scene/Wisp Pyre Effigy. Four separate lantern nodes and final-phase FSM; not a typical HealthManager actor. |
-| Not mapped | Bell Eater | Bellway_Centipede_Arena / Boss Scene/Giant Centipede Head; Giant Centipede Butt; Centipede Control. Shared tunneling endpoints, head/tail coordination and scripted defeat. |
 
 All other entries in the source's verified set passed the isolated matrix. The candidate count denotes registered adapters rather than validated bosses. A raw prefab is not automatically safe to fight outside its source room.
 

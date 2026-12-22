@@ -17,10 +17,8 @@ namespace JokesMod
             { "Phantom", "phantom" },
             { "Moorwing", "moorwing" },
             { "Broodmother", "broodmother" },
-            { "Father of the Flame", "" },
             { "Summoned Saviour", "summoned_saviour" },
             { "Voltvyrm", "" },
-            { "Bell Eater", "" },
             { "Disgraced Chef Lugoli", "disgraced_chef" },
             { "Watcher at the Edge", "watcher" },
             { "Shakra", "shakra_boss" },
@@ -48,7 +46,6 @@ namespace JokesMod
             { "Forebrothers Signis and Gron", "forebrother_signis" },
             { "Groal the Great", "groal" },
             { "Fourth Chorus", "fourth_chorus" },
-            { "Grand Mother Silk", "gms_boss" },
             { "Plasmalax", "" },
             { "Captain Blueblood", "captain_blueblood" },
             { "Dreadclaw", "dreadclaw" },
@@ -62,11 +59,9 @@ namespace JokesMod
             "Last Judge","Widow","Phantom","Moorwing","Broodmother","Summoned Saviour",
             "Disgraced Chef Lugoli","Watcher at the Edge","Shakra","Trobbio","Tormented Trobbio","Sister Splinter",
             "Pale Stag","Pinstress","Double Moss Mother","Abersham the Insatiable","Voltvyrm","Second Sentinel","Crawfather","Lost Garmond","First Sinner",
-            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers"
+            "Skarrsinger Karmelita","Crust King Khann","Seth","Plasmified Zango","Garmond and Zaza","Forebrothers Signis and Gron","Groal the Great","Fourth Chorus","Captain Blueblood","Dreadclaw","The Unravelled","Gurr the Outcast","Clover Dancers","Plasmalax","Cogwork Dancers","Great Conchfly"
         };
         internal static bool IsVerified(string name) { return System.Array.IndexOf(Verified,name)>=0; }
-        // Known nonfunctional hooks remain in the research catalog, never in a live draw.
-        internal static bool IsKnownBroken(string name) { return name=="Grand Mother Silk"; }
         // A matched encounter consumes two slots of the configured actor limit;
         // it is offered only when both actors can be prepared together.
         internal static readonly string[,] Pairs = {
@@ -84,7 +79,6 @@ namespace JokesMod
             { "Pinstress","Peak_07","Pinstress Control/Pinstress Scene/Pinstress Boss","FixPinstress","Bosses" },
             { "The Unravelled","Ward_02_boss","Boss Scene/Conductor Boss","FixUnravelled","Wakeable" },
             { "Seth","Shellwood_22","Boss Scene/Seth","FixSeth","Bosses" },
-            { "Grand Mother Silk","Cradle_03","Boss Scene/Silk Boss","FixGms","Bosses" },
             { "Pale Stag","Clover_19","Boss Scene/Cloverstag White Boss","PreparePaleStag","" },
             { "Voltvyrm","Coral_29","Boss Scene/Zap Core Enemy","PrepareVoltvyrm","" },
             { "Abersham the Insatiable","Bay_Island_Pillars","Boss Scene/Bay Gull Huge","PrepareAbersham","" },
