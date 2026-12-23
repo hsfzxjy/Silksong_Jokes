@@ -20,6 +20,8 @@ namespace JokesMod
         private SaltDebuff salt;
         private PlasmiumDebuff plasma;
         private CurseDebuff curse;
+        private FrostDebuff frost;
+        private DoctorTreatment treatment;
         private void Awake()
         {
             try
@@ -36,6 +38,10 @@ namespace JokesMod
                 catch (Exception e) { Logger.LogWarning("Blue blood unavailable: " + e.GetBaseException()); }
                 try { curse = new CurseDebuff(this); }
                 catch (Exception e) { Logger.LogWarning("Cursed mode unavailable: " + e.GetBaseException()); }
+                try { frost = new FrostDebuff(settings); }
+                catch (Exception e) { Logger.LogWarning("Frozen mode unavailable: " + e.GetBaseException()); }
+                try { treatment = new DoctorTreatment(this, settings); }
+                catch (Exception e) { Logger.LogWarning("Doctor treatment unavailable: " + e.GetBaseException()); }
                 Logger.LogInfo("Jokes ready. Settings: " + settings.OpenKey.Value + ".");
             }
             catch (Exception e) { Logger.LogError(e); }
@@ -69,7 +75,7 @@ namespace JokesMod
         }
         private void OnGUI() { if (settings != null) settings.Draw(); }
         private void OnDisable() { if (settings != null) settings.RestoreCursor(); if (cannon != null) cannon.Clear(); }
-        private void OnDestroy() { if (salt != null) salt.Dispose(); if (plasma != null) plasma.Dispose(); if (curse != null) curse.Dispose(); if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
+        private void OnDestroy() { if (treatment != null) treatment.Dispose(); if (frost != null) frost.Dispose(); if (salt != null) salt.Dispose(); if (plasma != null) plasma.Dispose(); if (curse != null) curse.Dispose(); if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
         internal void Report(string s) { Logger.LogInfo(s); }
         internal void Warn(string s) { Logger.LogWarning(s); }
     }

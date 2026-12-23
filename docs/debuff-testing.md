@@ -16,7 +16,14 @@ fresh in-memory SaveGameData object rather than a real save. It asserts that:
 - Disabling both other toggles clears the mod-owned plasmified state and
   restores the previous crest.
 - The doctor reset succeeds through the actual loaded game API.
+- The forced frost setting reaches the native frozen state and does not
+  decrease health when the game's TakeFrostDamage entry point is called.
+- In the native clinic, equipping Witch followed by the native
+  SetPlayerDataBool("BelltownDoctorCuredCurse", true) completion edge clears
+  all four toggles and native states while keeping Witch equipped.
+- Repeated true writes do not clear newly enabled effects, but the next
+  false-to-true completion edge triggers treatment again.
 
 Reuse the isolated fixture cache with `-ReusableFixture debuff-smoke-<id>`.
 It is not necessary to install the smoke DLL in a daily Gale profile. The
-doctor reset test verifies game data/API, not an entire dialogue/surgery replay.
+doctor test verifies the actual completion API in the clinic and its observable effects, not an entire dialogue/surgery replay.

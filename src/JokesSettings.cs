@@ -24,7 +24,7 @@ namespace JokesMod
         internal ConfigEntry<int> FishingMonsterChance, MaxBiteWait, FishingBossPercent, FishingMaxPerCatch;
         internal bool IsOpen { get; private set; }
         internal int BossVerified;
-        internal ConfigEntry<bool> BlueBlood, PersistentSalt, CursedMode;
+        internal ConfigEntry<bool> BlueBlood, PersistentSalt, CursedMode, NoFrostDamage;
         internal bool DoctorResetRequested;
         bool confirmDoctorReset;
         internal string DoctorResetMessage;
@@ -93,11 +93,13 @@ namespace JokesMod
             BlueBlood = config.Bind("Debuff", "BlueBlood", false, "Convert Hornet's health into native blue blood.");
             PersistentSalt = config.Bind("Debuff", "PersistentSalt", false, "Landing, wall contact and footsteps no longer remove salt.");
             CursedMode = config.Bind("Debuff", "CursedMode", false, "Enable native cursed mode.");
+            NoFrostDamage = config.Bind("Debuff", "NoFrostDamage", false, "Keep Hornet frozen without frost damage.");
             RegisterSection("Debuff", delegate {
                 BlueBlood.Value = GUILayout.Toggle(BlueBlood.Value, "Blue blood (plasmification)");
                 PersistentSalt.Value = GUILayout.Toggle(PersistentSalt.Value, "Keep salt on land and walls");
                 CursedMode.Value = GUILayout.Toggle(CursedMode.Value, "Cursed mode");
-                GUILayout.Label("These effects can be combined.");
+                NoFrostDamage.Value = GUILayout.Toggle(NoFrostDamage.Value, "Frozen (no frost damage)");
+                GUILayout.Label("These effects can be combined. Yarnaby's surgery clears them.");
                 if (!confirmDoctorReset)
                 {
                     if (GUILayout.Button("Reset Yarnaby's quest and items"))

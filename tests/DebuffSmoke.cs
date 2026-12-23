@@ -102,10 +102,25 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         T("GameManager").GetMethod("LoadGameFromUI",All,null,new[]{typeof(int),T("SaveGameData")},null).Invoke(gm,new[]{(object)4,save});
         object hero = null;
         until = Time.realtimeSinceStartup + 90;
+        bool released = false;
         while (Time.realtimeSinceStartup < until)
         {
             hero=Instance("HeroController");
-            if(hero!=null && (bool)Call(gm,"IsGameplayScene") && (bool)Call(hero,"CanInput")) break;
+            if(hero!=null && (bool)Call(gm,"IsGameplayScene"))
+            {
+                if((bool)Call(hero,"CanInput")) break;
+                // A synthetic slot can be seated at a native bench without
+                // physical input. Release only this isolated fixture once
+                // the native scene is no longer loading/respawning.
+                if(!released && Time.realtimeSinceStartup>until-80 &&
+                   !(bool)Get(gm,"IsInSceneTransition") && !(bool)Get(gm,"RespawningHero"))
+                {
+                    Note("Releasing fixture bench input: transition="+Get(hero,"transitionState"));
+                    Call(hero,"RegainControl");
+                    Call(hero,"AcceptInput");
+                    released=true;
+                }
+            }
             yield return null;
         }
         if(hero==null || !(bool)Call(hero,"CanInput")) { Note("FAIL gameplay"); Application.Quit(2); yield break; }
@@ -120,6 +135,7 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         var blue=(ConfigEntry<bool>)Get(settings,"BlueBlood");
         var salt=(ConfigEntry<bool>)Get(settings,"PersistentSalt");
         var curse=(ConfigEntry<bool>)Get(settings,"CursedMode");
+        var frost=(ConfigEntry<bool>)Get(settings,"NoFrostDamage");
         string initialCrest = (string)Get(actualPd,"CurrentCrestID");
         int errors=0;
         Note("Gameplay fixture: "+SceneManager.GetActiveScene().name+" crest="+initialCrest);
@@ -156,6 +172,64 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         bool ok=(bool)reset.Invoke(null,result);
         Note("Doctor reset="+ok+" result="+result[0]+" cured="+Get(actualPd,"BelltownDoctorCuredCurse"));
         if(!ok || (bool)Get(actualPd,"BelltownDoctorCuredCurse") || (bool)Get(actualPd,"MetBelltownDoctor"))errors++;
+        // Enter the actual native clinic. Assert the old saved completion flag
+        // cannot clear new toggles; then reproduce the two relevant original
+        // FSM actions: equip Witch, then set the completed surgery flag.
+        var transition=Activator.CreateInstance(T("GameManager+SceneLoadInfo"));
+        Set(transition,"SceneName","Belltown_Room_doctor");
+        Set(transition,"EntryGateName","left1");
+        Call(gm,"BeginSceneTransition",transition);
+        until=Time.realtimeSinceStartup+45;
+        while(Time.realtimeSinceStartup<until)
+        {
+            hero=Instance("HeroController");
+            if(hero!=null && SceneManager.GetActiveScene().name=="Belltown_Room_doctor" &&
+               !(bool)Get(gm,"IsInSceneTransition") && (bool)Call(hero,"CanInput")) break;
+            yield return null;
+        }
+        if(hero==null || SceneManager.GetActiveScene().name!="Belltown_Room_doctor" || !(bool)Call(hero,"CanInput"))
+        { Note("FAIL clinic"); Application.Quit(2); yield break; }
+        Set(actualPd,"hasDoubleJump",true);
+        blue.Value=true; salt.Value=true; curse.Value=true; frost.Value=true;
+        yield return new WaitForSecondsRealtime(2);
+        Set(hero,"saltAmount",0.7f);
+        float frozen=(float)Get(hero,"frostAmount");
+        int beforeFrost=(int)Get(actualPd,"health");
+        Call(hero,"TakeFrostDamage",1);
+        int afterFrost=(int)Get(actualPd,"health");
+        Note("Frost on: amount="+frozen+" isFrosted="+Get(Get(hero,"cState"),"isFrosted")+
+             " health="+beforeFrost+" -> "+afterFrost);
+        if(frozen<0.99f || !(bool)Get(Get(hero,"cState"),"isFrosted") || beforeFrost!=afterFrost ||
+           !(bool)Get(actualPd,"hasDoubleJump"))errors++;
+        Call(hero,"TakeHealth",1);
+        if((int)Get(actualPd,"health")!=afterFrost-1)errors++;
+        var toolManager=T("ToolItemManager");
+        var witch=toolManager.GetMethod("GetCrestByName",All,null,new[]{typeof(string)},null).Invoke(null,new object[]{"Witch"});
+        toolManager.GetMethod("AutoEquip",All,null,new[]{T("ToolCrest"),typeof(bool),typeof(bool)},null)
+            .Invoke(null,new[]{witch,(object)false,(object)false});
+        // This is the native call made by PlayMaker SetPlayerDataBool.OnEnter.
+        Call(gm,"SetPlayerDataBool","BelltownDoctorCuredCurse",true);
+        yield return new WaitForSecondsRealtime(2);
+        Note("Treated: toggles="+blue.Value+","+salt.Value+","+curse.Value+","+frost.Value+
+             " blue="+Get(hero,"IsInLifebloodState")+" crest="+Get(actualPd,"CurrentCrestID")+
+             " salt="+Get(hero,"saltAmount")+" frost="+Get(hero,"frostAmount"));
+        if(blue.Value || salt.Value || curse.Value || frost.Value ||
+           (bool)Get(hero,"IsInLifebloodState") || (string)Get(actualPd,"CurrentCrestID")!="Witch" ||
+           (float)Get(hero,"saltAmount")!=0f || (float)Get(hero,"frostAmount")!=0f ||
+           (bool)Get(Get(hero,"cState"),"isFrosted")) errors++;
+        // A duplicate true or an already cured save must not clear an explicit
+        // new toggle. A false -> true edge after reset must fire again.
+        blue.Value=true; frost.Value=true;
+        yield return new WaitForSecondsRealtime(1);
+        Call(gm,"SetPlayerDataBool","BelltownDoctorCuredCurse",true);
+        yield return new WaitForSecondsRealtime(1);
+        if(!blue.Value || !frost.Value || !(bool)Get(hero,"IsInLifebloodState"))errors++;
+        Call(gm,"SetPlayerDataBool","BelltownDoctorCuredCurse",false);
+        Call(gm,"SetPlayerDataBool","BelltownDoctorCuredCurse",true);
+        yield return new WaitForSecondsRealtime(1);
+        if(blue.Value || frost.Value || (bool)Get(hero,"IsInLifebloodState") ||
+           (float)Get(hero,"frostAmount")!=0f)errors++;
+        Note("Treatment event rearmed after reset.");
         Note("Errors="+errors);
         Application.Quit(errors==0?0:3);
     }

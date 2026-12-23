@@ -79,7 +79,7 @@ namespace JokesMod
                 if (ownedData != null && !IsOurs(data)) Forget();
                 if (!enabled) { Restore(); return; }
                 var current = (string)currentId.GetValue(data);
-                bool doctorRoom = SceneManager.GetActiveScene().name == "Belltown_room_doctor";
+                bool doctorRoom = string.Equals(SceneManager.GetActiveScene().name, "Belltown_Room_doctor", StringComparison.OrdinalIgnoreCase);
                 if (doctorRoom != inDoctorRoom)
                 {
                     inDoctorRoom = doctorRoom;
