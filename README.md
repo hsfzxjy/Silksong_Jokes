@@ -29,6 +29,16 @@
 打开 **Current region only** 后，只会钓到当前原版地图区域内出现的怪物与 Boss（默认关闭）。切换区域后自动更新候选池；如果该区域没有符合条件的候选，不会跨区域补怪。
 Boss 场景适配使用 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 的原版 FSM 适配器，并补充本项目的场地和水面适配。请先安装 Architect 及其依赖；适配详情见 [Boss 支持状态](docs/fishing-boss-support.md)。
 
+## 03 · Debuff
+
+F9 → **Debuff** 中有三个独立开关，默认关闭，可以叠加：
+
+- **Blue blood (plasmification)**：切换到原版生质化蓝血状态，保留原版生命上限、伤害与恢复机制。
+- **Keep salt on land and walls**：落地、行走和扒墙不再减少盐化量；原版束缚清盐、死亡与重生清除机制不变。
+- **Cursed mode**：临时装备原版诅咒纹章。关闭时恢复原有纹章；已经由原版剧情切换的纹章不覆盖。
+
+**Reset Yarnaby's quest and items** 是一次性重置按钮，需要二次确认。重置雅纳碧的任务、对话状态与钢刺的收集状态，以便重新体验手术。请先离开诊所与商人房间；不会重置其他任务，也不会丢失已获得的巫妪纹章升级。重置将在下一次正常存档时保存。
+
 ## 手动安装
 
 1. 按 [BepInEx 5 手动安装教程](https://github.com/silksong-modding/BepInExPack-Silksong#installation-manual) 装好加载器，再安装 [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/) 及该版本标明的依赖。完整 Boss 池还需安装 [Architect 3.52.11](https://thunderstore.io/c/hollow-knight-silksong/p/cometcake575/Architect/) 及其依赖。已有兼容的 BepInEx 5 时，不要再装一份加载器。

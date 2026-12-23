@@ -11,7 +11,7 @@ def main():
         "name": "Jokes",
         "version_number": version,
         "website_url": "https://github.com/hsfzxjy/Silksong_Jokes",
-        "description": "A Silksong joke mod collection with the Fort cannon cart and random monster catches.",
+        "description": "A Silksong joke mod collection with the Fort cannon cart, random monster catches, and stackable debuffs.",
         "dependencies": ["silksong_modding-AssetHelper-1.3.2", "cometcake575-Architect-3.52.11"],
     }
     plugin = Path(dll).read_bytes()

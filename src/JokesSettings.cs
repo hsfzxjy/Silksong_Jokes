@@ -24,6 +24,10 @@ namespace JokesMod
         internal ConfigEntry<int> FishingMonsterChance, MaxBiteWait, FishingBossPercent, FishingMaxPerCatch;
         internal bool IsOpen { get; private set; }
         internal int BossVerified;
+        internal ConfigEntry<bool> BlueBlood, PersistentSalt, CursedMode;
+        internal bool DoctorResetRequested;
+        bool confirmDoctorReset;
+        internal string DoctorResetMessage;
 
         sealed class KeyBinding
         {
@@ -86,6 +90,36 @@ namespace JokesMod
                 if(max!=FishingMaxPerCatch.Value)FishingMaxPerCatch.Value=max;
                 GUILayout.Label("AI activates only after landing.");
             });
+            BlueBlood = config.Bind("Debuff", "BlueBlood", false, "Convert Hornet's health into native blue blood.");
+            PersistentSalt = config.Bind("Debuff", "PersistentSalt", false, "Landing, wall contact and footsteps no longer remove salt.");
+            CursedMode = config.Bind("Debuff", "CursedMode", false, "Enable native cursed mode.");
+            RegisterSection("Debuff", delegate {
+                BlueBlood.Value = GUILayout.Toggle(BlueBlood.Value, "Blue blood (plasmification)");
+                PersistentSalt.Value = GUILayout.Toggle(PersistentSalt.Value, "Keep salt on land and walls");
+                CursedMode.Value = GUILayout.Toggle(CursedMode.Value, "Cursed mode");
+                GUILayout.Label("These effects can be combined.");
+                if (!confirmDoctorReset)
+                {
+                    if (GUILayout.Button("Reset Yarnaby's quest and items"))
+                    {
+                        confirmDoctorReset = true;
+                        DoctorResetMessage = null;
+                    }
+                }
+                else
+                {
+                    GUILayout.Label("Reset the doctor's progress in the loaded save?");
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("Confirm reset"))
+                    {
+                        DoctorResetRequested = true;
+                        confirmDoctorReset = false;
+                    }
+                    if (GUILayout.Button("Cancel")) confirmDoctorReset = false;
+                    GUILayout.EndHorizontal();
+                }
+                if (!string.IsNullOrEmpty(DoctorResetMessage)) GUILayout.Label(DoctorResetMessage);
+            });
             RegisterSection("General", delegate { DrawKey(open); });
             RegisterSection("Fort cannon", delegate {
                 DrawKey(spawn);
@@ -146,6 +180,7 @@ namespace JokesMod
             else
             {
                 capturing = null;
+                confirmDoctorReset = false;
                 RestoreCursor();
                 config.Save();
             }

@@ -17,6 +17,9 @@ namespace JokesMod
         private FishingMonsters fishing;
         private FishingBiteTimer bite;
         private JokesSettings settings;
+        private SaltDebuff salt;
+        private PlasmiumDebuff plasma;
+        private CurseDebuff curse;
         private void Awake()
         {
             try
@@ -27,6 +30,12 @@ namespace JokesMod
                 catch (Exception e) { Logger.LogWarning("Fishing bite timer unavailable: " + e.GetBaseException()); }
                 try { fishing = new FishingMonsters(this, settings); }
                 catch (Exception e) { Logger.LogWarning("Fishing monsters unavailable: " + e.GetBaseException()); }
+                try { salt = new SaltDebuff(settings); }
+                catch (Exception e) { Logger.LogWarning("Persistent salt unavailable: " + e.GetBaseException()); }
+                try { plasma = new PlasmiumDebuff(this); }
+                catch (Exception e) { Logger.LogWarning("Blue blood unavailable: " + e.GetBaseException()); }
+                try { curse = new CurseDebuff(this); }
+                catch (Exception e) { Logger.LogWarning("Cursed mode unavailable: " + e.GetBaseException()); }
                 Logger.LogInfo("Jokes ready. Settings: " + settings.OpenKey.Value + ".");
             }
             catch (Exception e) { Logger.LogError(e); }
@@ -35,6 +44,20 @@ namespace JokesMod
         private void Update()
         {
             if (bite != null) bite.Update();
+            if (settings != null)
+            {
+                if (plasma != null) plasma.Update(settings.BlueBlood.Value);
+                if (curse != null) curse.Update(settings.CursedMode.Value);
+                if (settings.DoctorResetRequested)
+                {
+                    settings.DoctorResetRequested = false;
+                    string result;
+                    try { DoctorQuestReset.TryReset(out result); }
+                    catch (Exception e) { result = "Doctor reset failed: " + e.GetBaseException().Message; }
+                    settings.DoctorResetMessage = result;
+                    Report(result);
+                }
+            }
             if (settings != null && settings.Update()) return;
             if (cannon != null) cannon.Update();
             if (fishing != null) fishing.Update();
@@ -46,7 +69,7 @@ namespace JokesMod
         }
         private void OnGUI() { if (settings != null) settings.Draw(); }
         private void OnDisable() { if (settings != null) settings.RestoreCursor(); if (cannon != null) cannon.Clear(); }
-        private void OnDestroy() { if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
+        private void OnDestroy() { if (salt != null) salt.Dispose(); if (plasma != null) plasma.Dispose(); if (curse != null) curse.Dispose(); if (bite != null) bite.Dispose(); if (fishing != null) fishing.Dispose(); if (cannon != null) cannon.Dispose(); }
         internal void Report(string s) { Logger.LogInfo(s); }
         internal void Warn(string s) { Logger.LogWarning(s); }
     }

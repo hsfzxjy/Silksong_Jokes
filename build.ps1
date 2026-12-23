@@ -64,4 +64,9 @@ $regionTests = Join-Path $build 'TestFishingRegions.exe'
 if ($LASTEXITCODE) { throw 'Fishing region test compilation failed.' }
 & $regionTests
 if ($LASTEXITCODE) { throw 'Fishing region tests failed.' }
+$doctorTests = Join-Path $build 'TestDoctorQuestReset.exe'
+& $csc /nologo /langversion:5 /codepage:65001 /nowarn:1684 "/out:$doctorTests" @refs (Join-Path $PSScriptRoot 'src/DoctorQuestReset.cs') (Join-Path $PSScriptRoot 'tests/TestDoctorQuestReset.cs')
+if ($LASTEXITCODE) { throw 'Doctor quest reset test compilation failed.' }
+& $doctorTests
+if ($LASTEXITCODE) { throw 'Doctor quest reset tests failed.' }
 Invoke-Python @('tools/package.py', $dll, $version, (Join-Path $dist "Silksong_Jokes-$version.zip"))
