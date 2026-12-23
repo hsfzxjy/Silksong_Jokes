@@ -69,4 +69,12 @@ $doctorTests = Join-Path $build 'TestDoctorQuestReset.exe'
 if ($LASTEXITCODE) { throw 'Doctor quest reset test compilation failed.' }
 & $doctorTests
 if ($LASTEXITCODE) { throw 'Doctor quest reset tests failed.' }
+$frostDir = Join-Path $build 'frost-layout'
+New-Item -ItemType Directory -Force -Path $frostDir | Out-Null
+Copy-Item (Join-Path $bep 'BepInEx/core/*.dll') $frostDir -Force
+$frostTests = Join-Path $frostDir 'TestFrostLayout.exe'
+& $csc /nologo /langversion:5 "/out:$frostTests" ("/r:" + (Join-Path $frostDir '0Harmony.dll')) ("/r:" + (Join-Path $framework 'netstandard.dll')) (Join-Path $PSScriptRoot 'src/FrostDebuff.cs') (Join-Path $PSScriptRoot 'tests/TestFrostLayout.cs')
+if ($LASTEXITCODE) { throw 'Frost layout test compilation failed.' }
+& $frostTests
+if ($LASTEXITCODE) { throw 'Frost layout tests failed.' }
 Invoke-Python @('tools/package.py', $dll, $version, (Join-Path $dist "Silksong_Jokes-$version.zip"))

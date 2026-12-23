@@ -1,4 +1,4 @@
-param([string]$Game = 'D:\SteamLibrary\steamapps\common\Hollow Knight Silksong', [string]$ReusableFixture = '')
+param([string]$Game = 'D:\SteamLibrary\steamapps\common\Hollow Knight Silksong', [string]$ReusableFixture = '', [switch]$WithPrepatcher)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot\..
 $root = Join-Path (Get-Location) ('.local\debuff-smoke-' + [Guid]::NewGuid().ToString('N'))
@@ -17,6 +17,15 @@ Copy-Item .local\monodetour-core\core\*.dll "$runtime\core"
 Copy-Item .local\monodetour\patchers\*.dll "$runtime\patchers"
 Copy-Item .local\assethelper\plugins\*.dll "$runtime\plugins\AssetHelper"
 Copy-Item .local\i18n\*.dll "$runtime\plugins\I18N"
+if ($WithPrepatcher) {
+    $prepatcher = '.local\architect-dep-SilksongPrepatcher'
+    if (!(Test-Path -LiteralPath "$prepatcher\patchers\SilksongPrepatcher.dll")) { throw 'SilksongPrepatcher dependency not cached.' }
+    New-Item -ItemType Directory -Force -Path "$runtime\patchers\silksong_modding-SilksongPrepatcher","$runtime\plugins\silksong_modding-SilksongPrepatcher" | Out-Null
+    Copy-Item "$prepatcher\patchers\*.dll" "$runtime\patchers\silksong_modding-SilksongPrepatcher"
+    Copy-Item "$prepatcher\plugins\*.dll" "$runtime\plugins\silksong_modding-SilksongPrepatcher"
+} elseif (Test-Path -LiteralPath "$runtime\patchers\silksong_modding-SilksongPrepatcher") {
+    throw 'This fixture has prepatcher enabled; use -WithPrepatcher or a fresh fixture.'
+}
 Copy-Item -LiteralPath 'dist\Jokes.dll' -Destination "$runtime\plugins\Jokes"
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $framework 'csc.exe'

@@ -27,3 +27,7 @@ fresh in-memory SaveGameData object rather than a real save. It asserts that:
 Reuse the isolated fixture cache with `-ReusableFixture debuff-smoke-<id>`.
 It is not necessary to install the smoke DLL in a daily Gale profile. The
 doctor test verifies the actual completion API in the clinic and its observable effects, not an entire dialogue/surgery replay.
+
+Run with `-WithPrepatcher` to also exercise SilksongPrepatcher 1.3.0,
+which rewrites the native cloak field access to a PlayerData.GetBool call.
+Test both native and prepatched layouts when modifying frost hooks.

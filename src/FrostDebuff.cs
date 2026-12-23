@@ -59,6 +59,7 @@ namespace JokesMod
         {
             var result = new List<CodeInstruction>();
             int speed = 0, cloak = 0, amount = 0;
+            CodeInstruction previous = null;
             foreach (var instruction in instructions)
             {
                 result.Add(instruction);
@@ -71,9 +72,10 @@ namespace JokesMod
                     speed++;
                     result.Add(new CodeInstruction(OpCodes.Call, Helper("ForcedSpeed")));
                 }
-                else if (instruction.opcode == OpCodes.Ldfld && field != null &&
+                else if ((instruction.opcode == OpCodes.Ldfld && field != null &&
                     field.DeclaringType.Name == "PlayerData" && field.Name == "hasDoubleJump" &&
-                    field.FieldType == typeof(bool))
+                    field.FieldType == typeof(bool)) ||
+                    IsPrepatchedCloakRead(previous, instruction, method))
                 {
                     cloak++;
                     result.Add(new CodeInstruction(OpCodes.Call, Helper("EffectiveCloak")));
@@ -85,12 +87,27 @@ namespace JokesMod
                     amount++;
                     result.Add(new CodeInstruction(OpCodes.Call, Helper("ForcedAmount")));
                 }
+                previous = instruction;
             }
             // If the game updates its implementation, do not guess which
             // branch should be changed; fail the isolated feature instead.
             if (speed != 1 || cloak != 1 || amount != 1)
-                throw new InvalidOperationException("Unexpected native frost-tick layout");
+                throw new InvalidOperationException("Unexpected native frost-tick layout (speed=" + speed + ", cloak=" + cloak + ", amount=" + amount + ")");
             return result;
+        }
+
+        // SilksongPrepatcher replaces public PlayerData field loads with
+        // ldstr field-name + callvirt PlayerData.GetBool(string). Recognize
+        // only this exact bool access and preserve the prepatcher's hooks.
+        static bool IsPrepatchedCloakRead(CodeInstruction previous, CodeInstruction instruction, MethodInfo method)
+        {
+            if (previous == null || previous.opcode != OpCodes.Ldstr ||
+                !string.Equals(previous.operand as string, "hasDoubleJump", StringComparison.Ordinal) ||
+                (instruction.opcode != OpCodes.Call && instruction.opcode != OpCodes.Callvirt) ||
+                method == null || method.IsStatic || method.DeclaringType.Name != "PlayerData" ||
+                method.Name != "GetBool" || method.ReturnType != typeof(bool)) return false;
+            var parameters = method.GetParameters();
+            return parameters.Length == 1 && parameters[0].ParameterType == typeof(string);
         }
 
         static float ForcedSpeed(float nativeSpeed) { return Enabled ? Mathf.Max(nativeSpeed, 100f) : nativeSpeed; }
