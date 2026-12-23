@@ -23,6 +23,9 @@ fresh in-memory SaveGameData object rather than a real save. It asserts that:
   all four toggles and native states while keeping Witch equipped.
 - Repeated true writes do not clear newly enabled effects, but the next
   false-to-true completion edge triggers treatment again.
+- The one-shot eight-mask UI request resets itself, queues exactly eight
+  additional masks without plasmification on a clean fixture, and the next
+  original AddBlueHealthQueued call triggers the native ninth-mask threshold.
 
 Reuse the isolated fixture cache with `-ReusableFixture debuff-smoke-<id>`.
 It is not necessary to install the smoke DLL in a daily Gale profile. The

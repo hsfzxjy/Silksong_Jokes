@@ -230,6 +230,21 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         if(blue.Value || frost.Value || (bool)Get(hero,"IsInLifebloodState") ||
            (float)Get(hero,"frostAmount")!=0f)errors++;
         Note("Treatment event rearmed after reset.");
+        // One-shot UI command must enter the original pickup pipeline and
+        // leave the native ninth-mask threshold untouched.
+        Set(actualPd,"healthBlue",0);
+        Set(gm,"queuedBlueHealth",0);
+        Set(hero,"queuedLifeBloodState",false);
+        Set(settings,"BlueGrantRequested",true);
+        yield return new WaitForSecondsRealtime(1);
+        int total=(int)Get(actualPd,"healthBlue")+(int)Get(gm,"QueuedBlueHealth");
+        Note("Grant 8: total="+total+" blue="+Get(hero,"IsInLifebloodState")+
+             " request="+Get(settings,"BlueGrantRequested")+" result="+Get(settings,"BlueGrantMessage"));
+        if(total!=8 || (bool)Get(hero,"IsInLifebloodState") || (bool)Get(settings,"BlueGrantRequested"))errors++;
+        Call(gm,"AddBlueHealthQueued");
+        bool nativeNinth=(bool)Get(hero,"queuedLifeBloodState") || (bool)Get(hero,"IsInLifebloodState");
+        Note("Native ninth triggered="+nativeNinth+" total="+((int)Get(actualPd,"healthBlue")+(int)Get(gm,"QueuedBlueHealth")));
+        if(!nativeNinth)errors++;
         Note("Errors="+errors);
         Application.Quit(errors==0?0:3);
     }

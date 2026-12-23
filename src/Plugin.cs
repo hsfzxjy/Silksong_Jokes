@@ -54,6 +54,15 @@ namespace JokesMod
             {
                 if (plasma != null) plasma.Update(settings.BlueBlood.Value);
                 if (curse != null) curse.Update(settings.CursedMode.Value);
+                if (settings.BlueGrantRequested)
+                {
+                    settings.BlueGrantRequested = false;
+                    string result;
+                    try { BlueBloodGrant.TryGrant(out result); }
+                    catch (Exception e) { result = "Blue blood grant failed: " + e.GetBaseException().Message; }
+                    settings.BlueGrantMessage = result;
+                    Report(result);
+                }
                 if (settings.DoctorResetRequested)
                 {
                     settings.DoctorResetRequested = false;

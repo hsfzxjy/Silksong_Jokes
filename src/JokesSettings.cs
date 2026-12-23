@@ -25,9 +25,9 @@ namespace JokesMod
         internal bool IsOpen { get; private set; }
         internal int BossVerified;
         internal ConfigEntry<bool> BlueBlood, PersistentSalt, CursedMode, NoFrostDamage;
-        internal bool DoctorResetRequested;
+        internal bool DoctorResetRequested, BlueGrantRequested;
         bool confirmDoctorReset;
-        internal string DoctorResetMessage;
+        internal string DoctorResetMessage, BlueGrantMessage;
 
         sealed class KeyBinding
         {
@@ -96,6 +96,8 @@ namespace JokesMod
             NoFrostDamage = config.Bind("Debuff", "NoFrostDamage", false, "Keep Hornet frozen without frost damage.");
             RegisterSection("Debuff", delegate {
                 BlueBlood.Value = GUILayout.Toggle(BlueBlood.Value, "Blue blood (plasmification)");
+                BlueGrantRequested = GUILayout.Toggle(BlueGrantRequested, "Add 8 blue masks (once)");
+                if (!string.IsNullOrEmpty(BlueGrantMessage)) GUILayout.Label(BlueGrantMessage);
                 PersistentSalt.Value = GUILayout.Toggle(PersistentSalt.Value, "Keep salt on land and walls");
                 CursedMode.Value = GUILayout.Toggle(CursedMode.Value, "Cursed mode");
                 NoFrostDamage.Value = GUILayout.Toggle(NoFrostDamage.Value, "Frozen (no frost damage)");
