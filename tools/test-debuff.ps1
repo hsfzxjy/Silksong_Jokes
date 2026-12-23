@@ -1,4 +1,4 @@
-param([string]$Game = 'D:\SteamLibrary\steamapps\common\Hollow Knight Silksong', [string]$ReusableFixture = '', [switch]$WithPrepatcher)
+param([string]$Game = 'D:\SteamLibrary\steamapps\common\Hollow Knight Silksong', [string]$ReusableFixture = '', [switch]$WithPrepatcher, [switch]$DoctorReplay)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot\..
 $root = Join-Path (Get-Location) ('.local\debuff-smoke-' + [Guid]::NewGuid().ToString('N'))
@@ -38,13 +38,15 @@ $log = Join-Path $root 'player.log'
 Set-Content -LiteralPath $trace -Value ''
 $oldEnabled=$env:JOKES_DEBUFF_SMOKE
 $oldTrace=$env:JOKES_DEBUFF_TRACE
+$oldDoctor=$env:JOKES_DOCTOR_REPLAY
 try {
     $env:JOKES_DEBUFF_SMOKE='1'
+    $env:JOKES_DOCTOR_REPLAY=if($DoctorReplay){'1'}else{'0'}
     $env:JOKES_DEBUFF_TRACE=$trace
     $args = "--doorstop-enabled true --doorstop-target-assembly `"$runtime\core\BepInEx.Preloader.dll`" -screen-fullscreen 0 -screen-width 900 -screen-height 600 -logFile `"$log`""
     $proc=Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $Game -WindowStyle Hidden -PassThru
     Write-Output "Running isolated fixture PID=$($proc.Id); logs: $root"
-    if (!$proc.WaitForExit(180000)) { Stop-Process -Id $proc.Id -Force; throw "Fixture timed out. Logs: $root" }
+    if (!$proc.WaitForExit(240000)) { Stop-Process -Id $proc.Id -Force; throw "Fixture timed out. Logs: $root" }
     if (Test-Path -LiteralPath $trace) { Get-Content -LiteralPath $trace }
     if (!(Test-Path -LiteralPath $trace) -or !(Select-String -LiteralPath $trace -Pattern '^Errors=0$' -Quiet) -or $proc.ExitCode -ne 0) {
         throw "Smoke failed. Exit=$($proc.ExitCode), logs: $root"
@@ -52,4 +54,5 @@ try {
 } finally {
     $env:JOKES_DEBUFF_SMOKE=$oldEnabled
     $env:JOKES_DEBUFF_TRACE=$oldTrace
+    $env:JOKES_DOCTOR_REPLAY=$oldDoctor
 }

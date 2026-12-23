@@ -37,3 +37,17 @@ doctor test verifies the actual completion API in the clinic and its observable 
 Run with `-WithPrepatcher` to also exercise SilksongPrepatcher 1.3.0,
 which rewrites the native cloak field access to a PlayerData.GetBool call.
 Test both native and prepatched layouts when modifying frost hooks.
+
+
+### Third-act quest replay
+
+Use `./tools/test-debuff.ps1 -WithPrepatcher -DoctorReplay` in a fresh or
+reusable isolated fixture. The smoke runner enables the actual Act 3 scene
+variant on its synthetic save, accepts the native Doctor Curse Cure quest,
+and seeds the previously collected Dust_Shack / Collectable Item Extractor Pins
+persistent boolean. The old pickup is inactive. After leaving the room,
+the actual reset removes the scene record, clears all ten NPC dialogue flags,
+and permits the original wish to be accepted again. On re-entry the original
+pickup is active; invoking its native pickup action grants one Steel Spines
+item and makes the wish completable. This test does not revive either merchant
+or change the original save.

@@ -138,6 +138,11 @@ public sealed class DebuffSmoke : BaseUnityPlugin
             .Invoke(null,new object[]{"SHOW HP",null});
         yield return new WaitForSecondsRealtime(3);
         var mod=Chainloader.PluginInfos["local.hsfzxjy.silksong.jokes"].Instance;
+        if(Environment.GetEnvironmentVariable("JOKES_DOCTOR_REPLAY")=="1")
+        {
+            yield return DoctorReplay(gm,actualPd,mod);
+            yield break;
+        }
         var settings=Get(mod,"settings");
         var blue=(ConfigEntry<bool>)Get(settings,"BlueBlood");
         var salt=(ConfigEntry<bool>)Get(settings,"PersistentSalt");
@@ -285,6 +290,93 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         bool nativeNinth=(bool)Get(hero,"queuedLifeBloodState") || (bool)Get(hero,"IsInLifebloodState");
         Note("Native ninth triggered="+nativeNinth+" total="+((int)Get(actualPd,"healthBlue")+(int)Get(gm,"QueuedBlueHealth")));
         if(!nativeNinth)errors++;
+        Note("Errors="+errors);
+        Application.Quit(errors==0?0:3);
+    }
+
+    const string PinsScene="Dust_Shack", PinsPickup="Collectable Item Extractor Pins", PinsItem="Extractor Machine Pins", DoctorQuest="Doctor Curse Cure";
+
+    static Component FindPins()
+    {
+        return Resources.FindObjectsOfTypeAll(T("CollectableItemPickup")).Cast<Component>()
+            .FirstOrDefault(x=>x!=null && x.gameObject.scene.IsValid() &&
+                x.gameObject.scene.name==PinsScene && x.name==PinsPickup);
+    }
+
+    static IEnumerator Warp(object gm,string scene,string gate)
+    {
+        var transition=Activator.CreateInstance(T("GameManager+SceneLoadInfo"));
+        Set(transition,"SceneName",scene);
+        Set(transition,"EntryGateName",gate);
+        Call(gm,"BeginSceneTransition",transition);
+        float until=Time.realtimeSinceStartup+40;
+        while(Time.realtimeSinceStartup<until)
+        {
+            object hero=Instance("HeroController");
+            if(hero!=null && SceneManager.GetActiveScene().name==scene &&
+               !(bool)Get(gm,"IsInSceneTransition") && (bool)Call(hero,"CanInput")) break;
+            yield return null;
+        }
+        yield return new WaitForSecondsRealtime(1);
+    }
+
+    static void BeginDoctorQuest(object quest)
+    {
+        T("FullQuestBase").GetMethod("BeginQuest",All,null,new[]{typeof(Action),typeof(bool)},null)
+            .Invoke(quest,new object[]{null,false});
+    }
+
+    static IEnumerator DoctorReplay(object gm,object pd,BaseUnityPlugin mod)
+    {
+        int errors=0;
+        Set(pd,"blackThreadWorld",true);
+        var sceneData=Instance("SceneData","instance");
+        object persistent=Get(sceneData,"PersistentBools");
+        var get=persistent.GetType().GetMethods(All).First(x=>x.Name=="TryGetValue" && x.GetParameters().Length==3);
+        var recordType=get.GetParameters()[2].ParameterType.GetElementType();
+        var set=persistent.GetType().GetMethod("SetValue",All,null,new[]{recordType},null);
+        var record=Activator.CreateInstance(recordType);
+        Set(record,"SceneName",PinsScene); Set(record,"ID",PinsPickup); Set(record,"Value",true);
+        set.Invoke(persistent,new[]{record});
+        var quest=T("QuestManager").GetMethod("GetQuest",All,null,new[]{typeof(string)},null)
+                  .Invoke(null,new object[]{DoctorQuest});
+        BeginDoctorQuest(quest);
+        var flags=(string[])mod.GetType().Assembly.GetType("JokesMod.DoctorDialogueResetData").GetField("BooleanFields",All).GetValue(null);
+        foreach(string flag in flags)Set(pd,flag,true);
+        // A previously picked-up corpse item is unavailable despite a fresh
+        // active quest and zero inventory items.
+        yield return Warp(gm,PinsScene,"left1");
+        if(SceneManager.GetActiveScene().name!=PinsScene){Note("FAIL first Dust Shack entry");Application.Quit(2);yield break;}
+        var old=FindPins();
+        bool oldActive=old!=null&&old.gameObject.activeInHierarchy;
+        Note("Act 3 old pickup active="+oldActive+" quest accepted="+Get(quest,"IsAccepted"));
+        if(oldActive || !(bool)Get(quest,"IsAccepted"))errors++;
+        yield return Warp(gm,"Belltown","right2");
+        if(SceneManager.GetActiveScene().name!="Belltown"){Note("FAIL return to Bellhart");Application.Quit(2);yield break;}
+        var reset=mod.GetType().Assembly.GetType("JokesMod.DoctorQuestReset").GetMethod("TryReset",All);
+        object[] args={null};
+        bool ok=(bool)reset.Invoke(null,args);
+        object[] read={PinsScene,PinsPickup,null};
+        bool remaining=(bool)get.Invoke(persistent,read);
+        Note("Reset: "+ok+" persistent present="+remaining+" message="+args[0]);
+        if(!ok||remaining||flags.Any(x=>(bool)Get(pd,x)))errors++;
+        BeginDoctorQuest(quest);
+        yield return Warp(gm,PinsScene,"left1");
+        if(SceneManager.GetActiveScene().name!=PinsScene){Note("FAIL second Dust Shack entry");Application.Quit(2);yield break;}
+        var fresh=FindPins();
+        bool active=fresh!=null&&fresh.gameObject.activeInHierarchy;
+        Note("Act 3 reset pickup active="+active+" quest accepted="+Get(quest,"IsAccepted"));
+        if(!active)errors++;
+        if(active)
+        {
+            Call(fresh,"DoPickupInstant");
+            yield return new WaitForSecondsRealtime(1);
+            var items=Get(pd,"Collectables");
+            var data=Call(items,"GetData",PinsItem);
+            int amount=(int)Get(data,"Amount");
+            Note("Native pickup: Steel Spines amount="+amount+" quest completable="+Get(quest,"CanComplete"));
+            if(amount!=1 || !(bool)Get(quest,"CanComplete"))errors++;
+        }
         Note("Errors="+errors);
         Application.Quit(errors==0?0:3);
     }

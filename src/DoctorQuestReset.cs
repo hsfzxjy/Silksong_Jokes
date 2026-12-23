@@ -13,6 +13,11 @@ namespace JokesMod
         const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
         const string QuestName = "Doctor Curse Cure";
         const string ItemName = "Extractor Machine Pins";
+        // The Act 3 Steel Spines pickup has a separate persisted scene bit.
+        // PersistentItem.EnsureSetup derives both empty serialized IDs from
+        // the native object name and the base scene name in Dust_Shack.unity.
+        const string PinsScene = "Dust_Shack";
+        const string PinsPickup = "Collectable Item Extractor Pins";
         static readonly string[] BooleanFields = {
             "MetBelltownDoctorDoor", "MetBelltownDoctorDoorAct3", "MetBelltownDoctor",
             "BelltownDoctorQuestOffered", "BelltownDoctorFixOffered", "BelltownDoctorMaggotSpoke",
@@ -46,8 +51,12 @@ namespace JokesMod
                 if (data == null) throw new InvalidOperationException("Player data not loaded.");
                 var questVersion = RequireMethod(GameType("QuestManager"), "IncrementVersion", Type.EmptyTypes);
                 var itemVersion = RequireMethod(GameType("CollectableItemManager"), "IncrementVersion", Type.EmptyTypes);
-                ResetData(data, delegate { questVersion.Invoke(null, null); itemVersion.Invoke(null, null); });
-                message = "Doctor quest and Steel Spines reset. Re-enter the area; visit Yarnaby while cursed. Existing Witch crest upgrades are preserved. The next normal save persists the reset.";
+                var sceneData = RequireField(gameType, "sceneData").GetValue(game);
+                var sceneSingleton = RequireProperty(GameType("SceneData"), "instance").GetValue(null, null);
+                if (sceneData == null || !ReferenceEquals(sceneData, sceneSingleton))
+                    throw new InvalidOperationException("Scene data not loaded.");
+                ResetData(data, sceneData, delegate { questVersion.Invoke(null, null); itemVersion.Invoke(null, null); });
+                message = "Doctor quest, related dialogues and Steel Spines reset. Reaccept Yarnaby's wish while cursed, then enter Dust Shack again. Existing Witch crest upgrades are preserved.";
                 return true;
             }
             catch (Exception e)
@@ -59,16 +68,20 @@ namespace JokesMod
 
         // Preflight all fields and named-list APIs before mutation. Roll back
         // just the affected values if an API call fails; leave other save data alone.
-        internal static void ResetData(object data, Action invalidateUi)
+        internal static void ResetData(object data, object sceneData, Action invalidateUi)
         {
             var changes = new List<Change>();
             Type type = data.GetType();
             foreach (string name in BooleanFields) changes.Add(FieldChange(data, type, name, false));
+            foreach (string name in DoctorDialogueResetData.BooleanFields) changes.Add(FieldChange(data, type, name, false));
             changes.Add(FieldChange(data, type, "BelltownDoctorConvo", 0));
             changes.Add(NamedChange(RequireField(type, "QuestCompletionData").GetValue(data), QuestName,
                 new string[] { "HasBeenSeen", "IsAccepted", "CompletedCount" }));
             changes.Add(NamedChange(RequireField(type, "Collectables").GetValue(data), ItemName,
                 new string[] { "Amount", "IsSeenMask", "AmountWhileHidden" }));
+            changes.Add(NamedChange(RequireField(type, "MateriumCollected").GetValue(data), ItemName,
+                new string[] { "IsCollected", "HasSeenInRelicBoard" }));
+            changes.Add(PersistentPickupChange(sceneData));
 
             int applied = 0;
             try
@@ -110,6 +123,36 @@ namespace JokesMod
             return new Change {
                 Apply = delegate { set.Invoke(list, new object[] { key, empty }); },
                 Undo = delegate { set.Invoke(list, new object[] { key, old }); }
+            };
+        }
+
+        static Change PersistentPickupChange(object sceneData)
+        {
+            if (sceneData == null) throw new InvalidOperationException("Missing scene data.");
+            var list = RequireProperty(sceneData.GetType(), "PersistentBools").GetValue(sceneData, null);
+            if (list == null) throw new InvalidOperationException("Missing persistent boolean collection.");
+            var type = list.GetType();
+            MethodInfo get = null;
+            foreach (var candidate in type.GetMethods(Flags))
+            {
+                var p = candidate.GetParameters();
+                if (candidate.Name == "TryGetValue" && candidate.ReturnType == typeof(bool) &&
+                    p.Length == 3 && p[0].ParameterType == typeof(string) && p[1].ParameterType == typeof(string) &&
+                    p[2].ParameterType.IsByRef) { get = candidate; break; }
+            }
+            if (get == null) throw new MissingMethodException(type.FullName, "TryGetValue");
+            var record = get.GetParameters()[2].ParameterType.GetElementType();
+            var set = RequireMethod(type, "SetValue", new[] { record });
+            var remove = RequireMethod(type, "Remove", new[] { typeof(string), typeof(string) });
+            var args = new object[] { PinsScene, PinsPickup, null };
+            bool had = (bool)get.Invoke(list, args);
+            object old = args[2];
+            return new Change {
+                Apply = delegate {
+                    if (had && !(bool)remove.Invoke(list, new object[] { PinsScene, PinsPickup }))
+                        throw new InvalidOperationException("Steel Spines pickup record could not be cleared.");
+                },
+                Undo = delegate { if (had) set.Invoke(list, new[] { old }); }
             };
         }
 
