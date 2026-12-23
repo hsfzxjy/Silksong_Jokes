@@ -18,6 +18,9 @@ fresh in-memory SaveGameData object rather than a real save. It asserts that:
 - The doctor reset succeeds through the actual loaded game API.
 - The forced frost setting reaches the native frozen state and does not
   decrease health when the game's TakeFrostDamage entry point is called.
+- The resisted frost tick refreshes a stale native HUD into the Frosted
+  Idle / Frosted Antic Idle states; the original jitter actions actually
+  change the positions of the live mask targets without health loss.
 - In the native clinic, equipping Witch followed by the native
   SetPlayerDataBool("BelltownDoctorCuredCurse", true) completion edge clears
   all four toggles and native states while keeping Witch equipped.

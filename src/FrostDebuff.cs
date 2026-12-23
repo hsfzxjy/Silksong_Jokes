@@ -13,6 +13,8 @@ namespace JokesMod
     internal sealed class FrostDebuff : IDisposable
     {
         readonly JokesSettings settings;
+        readonly MethodInfo sendEvent;
+        readonly object[] frostRefresh;
         readonly Harmony harmony = new Harmony("local.hsfzxjy.silksong.jokes.frost");
         static FrostDebuff current;
 
@@ -21,6 +23,16 @@ namespace JokesMod
             this.settings = settings;
             var hero = Type.GetType("HeroController, Assembly-CSharp", true);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            // The HUD normally enters its frost jitter states when this
+            // native event arrives. Keep a refresh available even though
+            // the health-deduction branch itself is suppressed.
+            var events = Type.GetType("EventRegisterEvents, Assembly-CSharp", true);
+            var register = Type.GetType("EventRegister, Assembly-CSharp", true);
+            sendEvent = register.GetMethod("SendEvent", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                null, new[] { typeof(int), typeof(GameObject) }, null);
+            var frostEvent = events.GetField("FrostUpdateHealth", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+            if (sendEvent == null || frostEvent == null) throw new MissingMemberException("Native frost HUD refresh event");
+            frostRefresh = new[] { frostEvent.GetValue(null), null };
             var deathTypes = hero.GetNestedType("DeathTypes", BindingFlags.Public | BindingFlags.NonPublic);
             if (deathTypes == null || !deathTypes.IsEnum)
                 throw new MissingMemberException("Native frost damage death type");
@@ -117,8 +129,14 @@ namespace JokesMod
         static bool AllowSpecialDamage(string __2)
         {
             // This is the unique label passed by native TakeFrostDamage.
-            // Its own camera flash and tag cooldown still execute.
-            return !Enabled || !string.Equals(__2, "FROST DAMAGE", StringComparison.Ordinal);
+            // Its own camera flash and tag cooldown still execute. Instead
+            // of pretending damage was taken, refresh the original per-mask
+            // frost FSM (Frosted Idle / Frosted Antic Idle). This also covers
+            // cases where the HUD was still appearing on the first frost edge.
+            var m = current;
+            if (!Enabled || !string.Equals(__2, "FROST DAMAGE", StringComparison.Ordinal)) return true;
+            m.sendEvent.Invoke(null, m.frostRefresh);
+            return false;
         }
 
         public void Dispose()

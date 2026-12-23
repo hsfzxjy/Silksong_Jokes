@@ -11,6 +11,7 @@ internal class HeroController { public float GetTotalFrostSpeed() { return 0f; }
 internal class PlayerData { public bool hasDoubleJump; public bool GetBool(string name) { return hasDoubleJump; } }
 namespace UnityEngine
 {
+    internal class GameObject { }
     internal static class Mathf
     {
         public static float Clamp01(float value) { return Math.Min(1f, Math.Max(0f, value)); }

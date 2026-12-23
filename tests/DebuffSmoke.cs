@@ -130,6 +130,13 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         Set(actualPd,"maxHealthBase",5);
         Set(actualPd,"maxHealth",5);
         Set(actualPd,"health",5);
+        // Unlock the normal HUD for the synthetic first-game profile.
+        Set(actualPd,"showHealthUI",true);
+        Set(actualPd,"isFirstGame",false);
+        Set(actualPd,"bindCutscenePlayed",true);
+        T("EventRegister").GetMethod("SendEvent",All,null,new[]{typeof(string),typeof(GameObject)},null)
+            .Invoke(null,new object[]{"SHOW HP",null});
+        yield return new WaitForSecondsRealtime(3);
         var mod=Chainloader.PluginInfos["local.hsfzxjy.silksong.jokes"].Instance;
         var settings=Get(mod,"settings");
         var blue=(ConfigEntry<bool>)Get(settings,"BlueBlood");
@@ -193,6 +200,39 @@ public sealed class DebuffSmoke : BaseUnityPlugin
         blue.Value=true; salt.Value=true; curse.Value=true; frost.Value=true;
         yield return new WaitForSecondsRealtime(2);
         Set(hero,"saltAmount",0.7f);
+        // Observe the actual native HUD FSM and its jitter action, rather
+        // than assuming cState alone implies visible mask motion.
+        var fsmType=Type.GetType("PlayMakerFSM, PlayMaker",true);
+        var masks = Resources.FindObjectsOfTypeAll(fsmType).Cast<Component>()
+            .Where(x=>x!=null && x.gameObject.activeInHierarchy &&
+                      (string)Get(x,"FsmName")=="health_display").ToArray();
+        Note("Native HUD masks before refresh: "+string.Join(", ",masks.Select(x=>x.name+":"+Get(x,"ActiveStateName")).ToArray()));
+        // Synthetic saves may be mid-appearance despite normal gameplay.
+        // Put the five live masks in the native Idle state to model a HUD
+        // that missed the frost edge; the next resisted tick must refresh it.
+        foreach(var mask in masks.Where(x=>(string)Get(x,"ActiveStateName")!="Inactive"))
+            Call(Get(mask,"Fsm"),"SetState","Idle");
+        Call(hero,"TakeFrostDamage",1);
+        yield return new WaitForSecondsRealtime(0.4f);
+        Note("Native HUD masks after refresh: "+string.Join(", ",masks.Select(x=>x.name+":"+Get(x,"ActiveStateName")).ToArray()));
+        int jitterCount=0;
+        foreach(var mask in masks)
+        {
+            var native=Get(mask,"Fsm");
+            var active=Get(native,"ActiveState");
+            if(active==null)continue;
+            var action=((Array)Get(active,"Actions")).Cast<object>().FirstOrDefault(x=>x.GetType().Name=="ObjectJitterLocal");
+            if(action==null)continue;
+            var target=Call(native,"GetOwnerDefaultTarget",Get(action,"gameObject")) as GameObject;
+            if(target==null)continue;
+            Vector3 before=target.transform.localPosition;
+            yield return new WaitForSecondsRealtime(0.12f);
+            Vector3 after=target.transform.localPosition;
+            if(before!=after)jitterCount++;
+            Note("Native HUD jitter "+mask.name+" "+Get(mask,"ActiveStateName")+" changed="+(before!=after)+" delta="+(after-before));
+        }
+        Note("Observed native jitter targets="+jitterCount);
+        if(jitterCount<1)errors++;
         float frozen=(float)Get(hero,"frostAmount");
         int beforeFrost=(int)Get(actualPd,"health");
         Call(hero,"TakeFrostDamage",1);
